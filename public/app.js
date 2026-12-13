@@ -1,3 +1,5 @@
+import MarkdownIt from './markdown-it.js'
+const markdown = new MarkdownIt({html:false, breaks:true}).disable('image')
 
 
 
@@ -1474,6 +1476,21 @@ function buildQuestion(q){
     JSON.stringify(payload,null,2);
 }
 
+function formatAnswer(answer){
+  const body=document.createElement('div')
+  body.className='ask-markdown'
+  body.innerHTML=markdown.render(answer)
+  for(const link of body.querySelectorAll('a')){
+    if(!/^https?:[/][/]/i.test(link.getAttribute('href'))){
+      link.replaceWith(...link.childNodes)
+      continue
+    }
+    link.target='_blank'
+    link.rel='noopener noreferrer'
+  }
+  return body.outerHTML
+}
+
 function reviewQuestion(q){
   var base=buildQuestion(q);
   openModal('<div class="modal-h">Review before sending to OpenAI<button class="ib" data-close-modal aria-label="Cancel">×</button></div>'+
@@ -1510,7 +1527,7 @@ function reviewQuestion(q){
       var result=await request('ask',{input:preview.value});
       if(!send.isConnected)return;
       closeModal();$('#askIn').value='';autoSizeAsk();
-      showAskPop('OpenAI','<div style="white-space:pre-wrap">'+esc(result.answer)+'</div>');
+      showAskPop('OpenAI',formatAnswer(result.answer));
     }catch(e){error.textContent=e instanceof TypeError?'Check the local server and try again.':e.message}
     finally{send.disabled=false;files.disabled=false;preview.readOnly=false;send.textContent='Send to OpenAI'}
   };

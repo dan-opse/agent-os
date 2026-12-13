@@ -35,7 +35,7 @@ async function ask(input){
   if(!answer)fail(502,'No answer returned. Try a shorter question.')
   return {answer}
 }
-const files={'/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
+const files={'/markdown-it.js':'markdown-it.js','/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
 const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.slack-edge.com; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
