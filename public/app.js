@@ -1474,6 +1474,48 @@ function buildQuestion(q){
     JSON.stringify(payload,null,2);
 }
 
+function reviewQuestion(q){
+  var base=buildQuestion(q);
+  openModal('<div class="modal-h">Review before sending to OpenAI<button class="ib" data-close-modal aria-label="Cancel">×</button></div>'+
+    '<div class="modal-b"><div class="fg"><label for="codeFiles">Attach code for this question (optional, 100 KB total)</label>'+
+    '<input type="file" multiple id="codeFiles" accept=".js,.jsx,.ts,.tsx,.mjs,.py,.swift,.md,.css,.html,.rs,.go,.sql,.java,.vue,.svelte,.rb,.php,.kt,.txt"></div>'+
+    '<div class="fg"><label for="questionPreview">Only the text below will be sent. Remove any secrets or unrelated details.</label>'+
+    '<textarea id="questionPreview" rows="12" spellcheck="false"></textarea></div><div role="alert" id="reviewError"></div></div>'+
+    '<div class="modal-f"><button class="soft" data-close-modal>Cancel</button><button class="soft pri" id="sendOpenAI">Send to OpenAI</button></div>');
+  var preview=$('#questionPreview'),send=$('#sendOpenAI'),error=$('#reviewError'),files=$('#codeFiles');
+  preview.value=base;
+  const key=projectMatch(q)
+  if(projects[key]?.folder){
+    send.disabled=files.disabled=preview.readOnly=true
+    error.textContent='Searching '+projects[key].name+' locally…'
+    request('search',{project:key,question:q}).then(hits=>{
+      error.textContent=hits.length?'Review '+hits.length+' local excerpts below before sending.':'No local matches. Attach a file for more context.'
+      if(hits.length)preview.value='LOCAL EXCERPTS\n'+hits.map(h=>h.path+'\n'+h.excerpt).join('\n\n')+'\n\n'+base
+    }).catch(err=>error.textContent=err.message).finally(()=>{send.disabled=files.disabled=preview.readOnly=false})
+  }
+  files.onchange=async function(){
+    send.disabled=true;files.disabled=true;error.textContent='';
+    try{
+      var selected=Array.from(files.files);
+      if(selected.reduce((n,f)=>n+f.size,0)>100000||selected.some(f=>/^\.env|\.(pem|key|p12|pfx)$/i.test(f.name)))throw Error('Choose smaller source files without credentials.');
+      var docs=await Promise.all(selected.map(async f=>({file:f.name,content:await f.text()})));
+      if(docs.length)preview.value+='\n\nAttached files:\n'+docs.map(d=>d.file+'\n'+d.content).join('\n\n');
+    }catch(e){error.textContent=e.message}
+    finally{files.value='';files.disabled=false;send.disabled=false}
+  };
+  send.onclick=async function(){
+    if(!preview.value.trim())return;
+    send.disabled=true;files.disabled=true;preview.readOnly=true;send.textContent='Asking…';
+    try{
+      var result=await request('ask',{input:preview.value});
+      if(!send.isConnected)return;
+      closeModal();$('#askIn').value='';autoSizeAsk();
+      showAskPop('OpenAI','<div style="white-space:pre-wrap">'+esc(result.answer)+'</div>');
+    }catch(e){error.textContent=e instanceof TypeError?'Check the local server and try again.':e.message}
+    finally{send.disabled=false;files.disabled=false;preview.readOnly=false;send.textContent='Send to OpenAI'}
+  };
+}
+
 async function submitAsk(){
   var q=$('#askIn').value.trim();
   if(!q)return;
@@ -1580,6 +1622,7 @@ async function submitAsk(){
     return;
   }
 
+  if(ai){reviewQuestion(q);return}
   const localProject=projectMatch(q)
   if(projects[localProject]?.folder&&/code|file|function|implement|service|repo|bug|render|generat|how|where/i.test(q)){
     $('#askIn').value='';autoSizeAsk();showAskPop('Local search','Searching…')
