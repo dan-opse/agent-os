@@ -609,6 +609,7 @@ function taskRowHtml(t,opts){
 function nowCardHtml(t,totalDone,totalAll){
   var late=isLate(t),metaStr=fmtDue(t);
   return '<div class="nowcard" data-id="'+t.id+'" data-task-id="'+t.id+'">'+
+    '<button class="grip keep" aria-label="Reorder Now task" title="Drag to move · Shift + ↑/↓ to change section">'+ic('grip')+'</button>'+
     '<div class="nmain">'+
       '<button class="cb big" role="checkbox" aria-checked="false" aria-label="Complete: '+esc(t.title)+'">'+TICK+'</button>'+
       '<div style="flex:1;min-width:0">'+
@@ -641,14 +642,14 @@ function renderFocus(){
   const started=visible('sProgress')
   const nowId=visible('sNow')[0]
   const nextIds=visible('sNext'),laterIds=visible('sLater')
-  const canDrag=false
+  const canDrag=true
 
   var h='';
   h+='<section class="blk" id="sNow"><h2><span>Now</span><span class="saved">'+doneTotal+' of '+tasks.length+' done</span></h2>'+
     (nowId?nowCardHtml(byId(nowId),doneTotal,tasks.length):'<div class="nowcard"><div class="ntitle" style="cursor:default">Nothing in Now</div><div class="nmeta">Drag a task here or add one below.</div></div>')+
   '</section>';
   h+='<section class="blk" id="sProgress"><h2><span>In Progress <span class="count">'+started.length+'</span></span></h2>'+
-    (started.length?started.map(id=>taskRowHtml(byId(id),{draggable:false})).join(''):'<div class="empty">Started tasks appear here.</div>')+'</section>';
+    (started.length?started.map(id=>taskRowHtml(byId(id),{draggable:true})).join(''):'<div class="empty">Started tasks appear here.</div>')+'</section>';
   h+='<section class="blk" id="sNext"><h2><span>Next</span></h2>'+
     (nextIds.length?nextIds.map(function(id){return taskRowHtml(byId(id),{draggable:canDrag})}).join(''):'<div class="empty">Nothing queued next.</div>')+
   '</section>';
@@ -656,7 +657,7 @@ function renderFocus(){
     (laterOpen?'<div class="later">'+(laterIds.length?laterIds.map(function(id){return taskRowHtml(byId(id),{draggable:canDrag})}).join(''):'<div class="empty">Nothing here.</div>')+'</div>':'')+
   '</section>';
   h+='<section class="blk" id="sDone" style="margin-bottom:8px"><button class="tog" id="donetog" aria-expanded="'+doneOpen+'">'+ic('chev')+'Done <span class="count">'+filteredDone.length+'</span></button>'+
-    (doneOpen?'<div class="later">'+(filteredDone.length?filteredDone.map(function(t){return taskRowHtml(t,{draggable:false})}).join(''):'<div class="empty">Nothing done yet.</div>')+'</div>':'')+
+    (doneOpen?'<div class="later">'+(filteredDone.length?filteredDone.map(function(t){return taskRowHtml(t,{draggable:true})}).join(''):'<div class="empty">Nothing done yet.</div>')+'</div>':'')+
   '</section>';
   $('#focusStack').innerHTML=h;
   renderComposer('#focusComposer','f');
@@ -1865,6 +1866,93 @@ function moveFocus(id,lane,before=null){
   })
   $('#toasts').lastElementChild.classList.add('queue-move')
 }
+
+focusStack.addEventListener('keydown',e=>{
+  const g=e.target.closest('.grip')
+  if(!g||!['ArrowUp','ArrowDown'].includes(e.key))return
+  e.preventDefault()
+  const id=g.closest('[data-id]').dataset.id
+  const lane=g.closest('section').id, step=e.key==='ArrowUp'?-1:1
+  const groups=focusGroups()
+  const visible=k=>groups[k].filter(x=>matchesFilter(byId(x)))
+  const rows=visible(lane),i=rows.indexOf(id)
+  if(!e.shiftKey&&rows[i+step])moveFocus(id,lane,rows[step<0?i-1:i+2])
+  else{
+    if(!e.shiftKey)return
+    const target=sections[sections.indexOf(lane)+step]
+    if(!target)return
+    moveFocus(id,target,step>0?visible(target)[0]:null)
+  }
+  focusStack.querySelector('[data-id="'+id+'"] .grip')?.focus()
+})
+
+focusStack.addEventListener('pointerdown',e=>{
+  const handle=e.target.closest('.grip')
+  if(!handle||e.button!==0||!e.isPrimary)return
+  e.preventDefault()
+  const host=handle.closest('[data-id]'),id=host.dataset.id
+  const scroller=$('#scroll1'),line=$('#dropline')
+  const zones=sections.map(k=>document.getElementById(k))
+  const ghost=document.createElement('div')
+  ghost.className='focus-ghost'
+  ghost.textContent=byId(id).title
+  let target=null,before=null,frame=0,x=e.clientX,y=e.clientY
+  const controller=new AbortController()
+  const listen=(type,fn)=>window.addEventListener(type,fn,{signal:controller.signal})
+  function calculate(){
+    const bounds=focusStack.getBoundingClientRect()
+    const view=scroller.getBoundingClientRect()
+    ghost.style.left=Math.min(innerWidth-ghost.offsetWidth-8,Math.max(8,x+12))+'px'
+    ghost.style.top=y+12+'px'
+    const valid=x>=bounds.left-12&&x<=bounds.right+12&&y>=Math.max(view.top,bounds.top-10)&&y<=Math.min(view.bottom,bounds.bottom+10)
+    target=valid?zones.find((z,i)=>{
+      const next=zones[i+1]
+      return !next||y<(z.getBoundingClientRect().bottom+next.getBoundingClientRect().top)/2
+    }):null
+    zones.forEach(z=>z.classList.toggle('drop-target',z===target))
+    line.hidden=true
+    before=null
+    if(!target||target.id==='sNow')return
+    const rows=Array.from(target.querySelectorAll('.row')).filter(row=>row!==host)
+    const next=rows.find(row=>{const r=row.getBoundingClientRect();return y<r.top+r.height/2})
+    before=next?.dataset.id
+    if(!rows.length)return
+    const pos=next?next.getBoundingClientRect().top:rows.at(-1).getBoundingClientRect().bottom
+    line.style.cssText='left:'+bounds.left+'px;top:'+pos+'px;width:'+bounds.width+'px'
+    line.hidden=pos<view.top||pos>view.bottom
+  }
+  function scroll(){
+    if(!host.isConnected)return finish(false)
+    const r=scroller.getBoundingClientRect()
+    const dy=y<r.top+48?-12:y>r.bottom-48?12:0
+    if(dy){scroller.scrollTop+=dy;calculate()}
+    frame=requestAnimationFrame(scroll)
+  }
+  function finish(apply){
+    controller.abort();cancelAnimationFrame(frame)
+    ghost.remove();line.hidden=true;host.classList.remove('dragging')
+    zones.forEach(z=>z.classList.remove('drop-target'))
+    if(apply&&target&&host.isConnected)moveFocus(id,target.id,before)
+  }
+  listen('pointermove',m=>{
+    if(m.pointerId!==e.pointerId)return
+    x=m.clientX;y=m.clientY
+    if(!frame){
+      if(Math.hypot(x-e.clientX,y-e.clientY)<4)return
+      document.body.append(ghost);host.classList.add('dragging')
+      frame=requestAnimationFrame(scroll)
+    }
+    calculate()
+  })
+  listen('pointerup',m=>{
+    if(m.pointerId!==e.pointerId)return
+    if(frame){x=m.clientX;y=m.clientY;calculate()}
+    finish(true)
+  })
+  listen('pointercancel',()=>finish(false))
+  listen('blur',()=>finish(false))
+  listen('keydown',k=>{if(k.key==='Escape')finish(false)})
+})
 
 /* ---------------- Delegated Click Handlers ---------------- */
 document.addEventListener('click',function(e){
