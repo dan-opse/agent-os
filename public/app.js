@@ -808,13 +808,39 @@ function markChoice(idx){
   }
 }
 function kindOptions(current='task'){
-  const kinds=new Set(['task','deadline','event','goal',...tasks.map(t=>t.kind).filter(Boolean)])
+  const kinds=new Set(['task','deadline','event','goal',...store.get('aos2.taskKinds',[]),...tasks.map(t=>t.kind).filter(Boolean)])
   return [...kinds].map(k=>'<option value="'+esc(k)+'"'+(k===current?' selected':'')+'>'+esc(k)+'</option>').join('')
+}
+function newKind(field){
+  const select=field.previousElementSibling
+  const input=document.createElement('input')
+  input.type='text';input.maxLength=36;input.placeholder='New kind';input.className='new-kind '+select.className
+  input.setAttribute('aria-label','New task kind')
+  field.hidden=true;field.after(input);input.focus()
+  input.onkeydown=e=>{
+    if(e.key==='Escape'||e.key==='Enter'){
+      e.preventDefault();e.stopPropagation()
+      if(e.key==='Escape')input.value=''
+      input.blur();field.focus()
+    }
+  }
+  input.onblur=()=>{
+    const name=input.value.trim()
+    input.remove();field.hidden=false
+    if(!name)return
+    let opt=Array.from(select.options).find(o=>o.value.toLowerCase()===name.toLowerCase())
+    if(!opt){
+      opt=new Option(name,name);select.add(opt)
+      store.set('aos2.taskKinds',[...store.get('aos2.taskKinds',[]),name])
+    }
+    select.value=opt.value;field.firstChild.textContent=opt.text
+  }
 }
 function choose(idx){
   var field=owner,item=choices[idx];
   if(!field||!item)return;
   if(field.matches('button')){
+    if(item.create){dismissPicker();newKind(field);return}
     field.previousElementSibling.value=item.value;
     field.firstChild.textContent=item.label;
   }else{
@@ -830,6 +856,7 @@ function showChoices(field){
   var kind=field.matches('button');
   if(kind){
     choices=Array.from(field.previousElementSibling.options,o=>({value:o.value,label:o.text[0].toUpperCase()+o.text.slice(1)}));
+    if(field.previousElementSibling.matches('#etKind,[data-ckind]'))choices.push({label:'+ New kind',create:true});
   }else{
     var map=new Map(),query=field.value.trim().toLowerCase();
     function add(name,tags){
@@ -1150,7 +1177,7 @@ function openTaskModal(id){
         '<div class="fg"><label>Start date</label><input id="etStart" type="date" value="'+esc(t.start||'')+'"></div>'+
         '<div class="fg"><label>Due date</label><input id="etDue" type="date" value="'+esc(t.due||'')+'"></div>'+
       '</div>'+
-      '<div class="fg"><label for="etMeta">Note</label><input id="etMeta" value="'+esc(t.meta||'')+'"></div>'+
+      '<div class="fg"><label for="etMeta">Notes</label><textarea rows="3" id="etMeta" placeholder="Add notes, links or next steps…">'+esc(t.meta||'')+'</textarea></div>'+
       '<div class="fg-row">'+
         '<div class="fg"><label>Workflow</label><select id="etWf">'+wfOpts+'</select></div>'+
       '</div>'+

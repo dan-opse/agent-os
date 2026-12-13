@@ -2,13 +2,15 @@ import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-const fields = new Set('theme filter catOrder catCollapsed tlCollapsed schedOpen tasks order debrief debriefDone schedules workflows sources projects imported'.split(' ').map(x=>'aos2.'+x))
+const fields = new Set('theme filter catOrder catCollapsed tlCollapsed schedOpen taskKinds tasks order debrief debriefDone schedules workflows sources projects imported'.split(' ').map(x=>'aos2.'+x))
 const cats = new Set(['business','career','languages','university','trading'])
 const validId = id => typeof id==='string' && /^[a-zA-Z0-9_-]{1,120}$/.test(id)
 const obj = v => v && typeof v==='object' && !Array.isArray(v)
 function check(ok) { if(!ok) throw Object.assign(Error('Invalid Agent OS data. Check the file format.'),{status:400}) }
 export function validate(s) {
   check(obj(s) && Object.keys(s).every(k=>fields.has(k)))
+  const kinds=s['aos2.taskKinds']
+  if(kinds!==undefined)check(Array.isArray(kinds)&&kinds.every(k=>typeof k==='string'&&k.trim()&&k.length<=36))
   const tasks=s['aos2.tasks'], projects=s['aos2.projects']||{}
   check(Array.isArray(tasks)&&Array.isArray(s['aos2.order'])&&s['aos2.order'].every(validId))
   check(new Set(tasks.map(t=>t?.id)).size===tasks.length)
