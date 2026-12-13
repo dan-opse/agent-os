@@ -1,3 +1,4 @@
+import {launch,installedApps} from './mac.mjs'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync, statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -30,7 +31,7 @@ const server=createServer(async(req,res)=>{
         const body=readFileSync(join(root,'public',files[path]))
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});return res.end(body)
       }
-      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:[],ai:false,feed:null})
+      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:installedApps(),ai:false,feed:null})
       if(path==='/api/status')return send({rev:db.version(),ai:false,feed:null})
       fail(404,'Not found')
     }
@@ -41,6 +42,12 @@ const server=createServer(async(req,res)=>{
     let payload
     try{payload=JSON.parse(body)}catch{fail(400,'Invalid JSON')}
     if(path==='/api/state')return send(db.write(payload))
+    if(path==='/api/launch'){
+      const saved=db.read()
+      const workflow=saved.state['aos2.workflows']?.[payload.id]
+      if(!workflow||JSON.stringify(workflow)!==JSON.stringify(payload.reviewed))fail(409,'Workflow changed. Reopen to review.')
+      return send(await launch(workflow))
+    }
     if(path==='/api/search'){
       const p=db.read().state['aos2.projects']?.[payload.project]
       if(!p?.folder||typeof payload.question!=='string')fail(400,'Choose a repository in Projects.')

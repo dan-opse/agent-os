@@ -230,12 +230,13 @@ function settings(){
     '<div class="hint">Add OPENAI_API_KEY to the .env file in AgentOS. The server reads it locally. You can review each question before sending.</div>'+
     '<div class="setting"><b>Daily Digest</b><span class="tag">Run on demand or schedule with Codex</span></div>'+
     '<div class="hint">Codex updates connected sources daily. '+(feed?.generatedAt?'Last snapshot '+esc(fmtGenAt(feed.generatedAt).text)+'.':'Waiting for the first snapshot.')+'</div>'+
+    '<div class="setting"><b>Mac workflows</b><button class="wf-btn" id="editFlows">Manage workflows</button></div>'+
     '<div class="setting"><b>Local database</b><span class="tag">SQLite · '+tasks.length+' tasks</span></div>'+
     (hasExamples?'<div class="setting"><span>Sample data · '+sampleCount+' tasks</span><button class="wf-btn" id="removeSamples">Remove sample data</button></div>':'')+
     '<div class="hint">To migrate, open the original V2 file in the browser you used, click Export for local app, then import that file here. Import replaces this dashboard. Export a backup first.</div>'+
     '<div class="project-tools"><button class="soft pri" id="backup">Export backup</button><button class="soft" id="restore">Import V2 or backup</button><input hidden type="file" id="backupFile" accept=".json"></div>'+
     '<div class="hint" id="importStatus" role="status"></div></div>')
-  if($('#editFlows'))$('#editFlows').onclick=()=>{closeModal();setTab('workflows')}
+  $('#editFlows').onclick=()=>{closeModal();setTab('workflows')}
   if(hasExamples)$('#removeSamples').onclick=()=>{
     if(!confirm('Remove sample tasks, sample workflows and unused sample projects? Your own tasks and connected updates will stay.'))return
     tasks=tasks.filter(t=>!t.sample)
