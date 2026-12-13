@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { parseEnv } from 'node:util'
 import { join } from 'node:path'
 import { database } from './db.mjs'
+import { folders,search } from './repo.mjs'
 
 process.umask(0o077)
 const root=fileURLToPath(new URL('.',import.meta.url))
@@ -29,7 +30,7 @@ const server=createServer(async(req,res)=>{
         const body=readFileSync(join(root,'public',files[path]))
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});return res.end(body)
       }
-      if(path==='/api/state')return send({...db.read(),folders:[],apps:[],ai:false,feed:null})
+      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:[],ai:false,feed:null})
       if(path==='/api/status')return send({rev:db.version(),ai:false,feed:null})
       fail(404,'Not found')
     }
@@ -40,6 +41,11 @@ const server=createServer(async(req,res)=>{
     let payload
     try{payload=JSON.parse(body)}catch{fail(400,'Invalid JSON')}
     if(path==='/api/state')return send(db.write(payload))
+    if(path==='/api/search'){
+      const p=db.read().state['aos2.projects']?.[payload.project]
+      if(!p?.folder||typeof payload.question!=='string')fail(400,'Choose a repository in Projects.')
+      return send(await search(p.folder,payload.question.slice(0,2000)))
+    }
     fail(404,'Not found')
   }catch(e){send({error:e.status?e.message:'Local request failed. Check your connection and retry.'},e.status||500)}
 })
