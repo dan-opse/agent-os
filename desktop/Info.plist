@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>AgentOS</string>
+<key>CFBundleIdentifier</key><string>com.local.agentos.desktop</string>
+<key>CFBundleName</key><string>Agent OS</string>
+<key>CFBundleIconFile</key><string>Eclipse</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>
