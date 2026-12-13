@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent OS</title>
+<link rel="stylesheet" href="/style.css">
+
+</head>
+<body>
+<div class="shell" inert>
+  <header class="top">
+    <div class="brand"><div class="logo">D</div><span>Agent OS</span></div>
+<div class="ask-wrap" id="askWrap">
+  <div class="ask-pop" id="askPop" hidden role="region" aria-label="Ask AI response"></div>
+  <div class="ask-pill">
+    <div class="ask-ctx" id="askCtx" hidden>
+      <span id="askCtxTxt"></span>
+      <button id="askCtxClear" aria-label="Detach task context" title="Detach">×</button>
+    </div>
+    <div class="ask-row">
+      <svg class="i" style="color:var(--acc);margin-bottom:6px"><use href="#s-spark"/></svg>
+      <textarea id="askIn" rows="1" placeholder="Ask anything about my OS…" aria-label="Ask anything about your OS"></textarea>
+      <button class="kbd" id="askTrig" title="Focus Ask (⌘K)">⌘K</button><button class="ib ask-mic" id="askMic" title="Browser voice input (or use Wispr Flow directly)" aria-label="Voice dictation"><svg class="i"><use href="#s-mic"/></svg></button>
+      <button class="ib" id="askCfgBtn" title="Settings, data and workflows" aria-label="Settings"><svg class="i"><use href="#s-gear"/></svg></button>
+      <button class="ask-send" id="askSend" title="Send (Cmd+Enter)">Ask <span style="opacity:.7">⌘↵</span></button>
+    </div>
+  </div>
+</div>
+
+    <button class="ib" id="themeBtn" aria-label="Toggle theme" title="Toggle light/dark theme">
+      <svg class="i"><use href="#s-moon"/></svg>
+    </button>
+  </header>
+
+  <div id="notice" role="status" hidden></div>
+  <main class="scroll" id="scroll1">
+      <div class="ctrl">
+        <div class="tabs" role="tablist" aria-label="Views">
+          <button role="tab" id="tab-focus" aria-selected="true" data-v="focus">Focus</button>
+        </div>
+      </div>
+    <div class="wrap">
+      <div id="queueTools">
+        <section class="hero"><h1 id="heroDate"></h1><div class="hero-stat" id="heroStat"></div></section>
+        <div class="filters" id="filterBar" role="group" aria-label="Filter by category"></div>
+      </div>
+      <div id="v-digest" class="view" hidden>
+        <section class="debrief" id="debriefBox" aria-label="Daily Digest"></section>
+        <section class="sched" id="schedBox" aria-label="Scheduled Claude tasks"></section>
+      </div>
+      <div id="v-workflows" class="view" hidden></div>
+      <div id="v-projects" class="view" hidden></div>
+      <div id="v-focus" class="view">
+        <div id="focusStack"></div>
+        <div id="focusComposer"></div>
+      </div>
+
+      <div id="v-categories" class="view" hidden>
+        <div id="catStack"></div>
+        <div id="catComposer"></div>
+      </div>
+
+      <div id="v-timeline" class="view" hidden>
+        <div class="tl-bar">
+          <span>Shared 90-day axis across categories · items with start &amp; due show as bars</span>
+          <button class="soft" id="tlExpandAll">Expand all</button>
+        </div>
+        <div class="tlw"><div class="tli" id="tli"></div></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="scrim" id="modalScrim" hidden>
+  <div class="modal" id="modalBox" role="dialog" aria-modal="true"></div>
+</div>
+<div class="toast" id="toasts" aria-live="polite"></div>
+<div class="dropline" id="dropline" hidden></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="s-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
+  <symbol id="s-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="s-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="s-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="s-up" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></symbol>
+  <symbol id="s-dn" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="s-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></symbol>
+  <symbol id="s-pin" viewBox="0 0 24 24"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4z"/></symbol>
+  <symbol id="s-skip" viewBox="0 0 24 24"><path d="m6 6 6 6-6 6M13 6l6 6-6 6"/></symbol>
+  <symbol id="s-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 3v4M21 5h-4M5 17v4M7 19H3"/></symbol>
+  <symbol id="s-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></symbol>
+  <symbol id="s-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.74 0-1.25.4-1.51 1z"/></symbol>
+  <symbol id="s-launch" viewBox="0 0 24 24"><path d="M14 5h5v5M19 5l-9 9M10 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4"/></symbol>
+  <symbol id="s-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+  <symbol id="s-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
+  <symbol id="s-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="s-flag" viewBox="0 0 24 24"><path d="M5 4v17M5 4h11l-2 4 2 4H5"/></symbol>
+  <symbol id="s-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol>
+  <symbol id="s-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+  <symbol id="s-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 16 0z"/></symbol>
+</defs></svg>
+
+<script src="/flatpickr.js"></script>
+<script type="module" src="/app.js"></script>
+</body></html>

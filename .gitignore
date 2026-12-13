@@ -1,0 +1,17 @@
+.env*
+!.env.example
+data/
+.DS_Store
+node_modules/
+
+data-dev/
+
+# Private prototypes, workspace files, and local builds.
+Agent OS*.html
+Agent-OS-v2-spec.md
+Start Ask AI.command
+agentos.plist
+library-read-*/
+desktop/build/
+*.sqlite*
+*.log

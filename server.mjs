@@ -1,0 +1,48 @@
+import { createServer } from 'node:http'
+import { readFileSync, existsSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
+import { join } from 'node:path'
+import { database } from './db.mjs'
+
+process.umask(0o077)
+const root=fileURLToPath(new URL('.',import.meta.url))
+const dir=process.env.AGENTOS_DATA || join(root,'data')
+const db=database(dir)
+const port=Number(process.env.AGENTOS_PORT||47821)
+const hosts=new Set(['localhost:'+port,'127.0.0.1:'+port])
+const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
+const files={'/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
+const server=createServer(async(req,res)=>{
+  res.setHeader('Cache-Control','no-store')
+  res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.slack-edge.com; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
+  res.setHeader('X-Content-Type-Options','nosniff')
+  res.setHeader('Referrer-Policy','no-referrer')
+  res.setHeader('Cross-Origin-Resource-Policy','same-origin')
+  function send(data,status=200){res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))}
+  try{
+    if(!hosts.has(req.headers.host)||req.headers['sec-fetch-site']==='cross-site'&&req.url!=='/')fail(403,'Local access only')
+    const path=req.url
+    if(req.method==='GET'){
+      if(Object.hasOwn(files,path)){
+        const type=path==='/'?'text/html':path.endsWith('css')?'text/css':'text/javascript'
+        const body=readFileSync(join(root,'public',files[path]))
+        res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});return res.end(body)
+      }
+      if(path==='/api/state')return send({...db.read(),folders:[],apps:[],ai:false,feed:null})
+      if(path==='/api/status')return send({rev:db.version(),ai:false,feed:null})
+      fail(404,'Not found')
+    }
+    if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')fail(403,'Use the local dashboard.')
+    let body=''
+    req.setEncoding('utf8')
+    for await(const part of req){body+=part;if(body.length>5000000)fail(413,'File too large')}
+    let payload
+    try{payload=JSON.parse(body)}catch{fail(400,'Invalid JSON')}
+    if(path==='/api/state')return send(db.write(payload))
+    fail(404,'Not found')
+  }catch(e){send({error:e.status?e.message:'Local request failed. Check your connection and retry.'},e.status||500)}
+})
+server.on('error',e=>{console.error(e.code);process.exitCode=1})
+server.listen(port,'127.0.0.1',()=>console.log('Agent OS at http://localhost:'+port))
+process.on('SIGTERM',()=>server.close(()=>db.close()))
