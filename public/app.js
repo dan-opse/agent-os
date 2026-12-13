@@ -660,6 +660,49 @@ function flipRenderFocus(){
 }
 
 /* ---------------- View 2: Categories List ---------------- */
+function renderCategories(){
+  norm();
+  var listCats=activeFilter==='all'?catOrder.slice():[activeFilter];
+  if(activeFilter==='all'&&tasks.some(function(t){return !t.done&&!t.tags.length}))listCats.push('none');
+  var h='<div class="cat-hint"><span>Five categories · multi-tagged tasks appear in each matching category without double-counting totals</span></div>';
+
+  listCats.forEach(function(cid,idx){
+    var c=CATS[cid]||{name:'Uncategorized',c:'--mute'};
+    var isOpen=activeFilter!=='all'||!catCollapsed[cid];
+    var items=tasks.filter(function(t){return !t.done&&(cid==='none'?!t.tags.length:t.tags.includes(cid))});
+    items.sort(function(a,b){return order.indexOf(a.id)-order.indexOf(b.id)});
+    var canMoveUp=(activeFilter==='all'&&idx>0);
+    var canMoveDn=(activeFilter==='all'&&idx<catOrder.length-1);
+
+    h+='<section class="cat-sec'+(isOpen?' open':'')+'" data-cat-sec="'+cid+'">'+
+      '<div class="cat-h">'+
+        '<button class="cat-tog" data-cat-tog="'+cid+'" aria-expanded="'+isOpen+'">'+
+          ic('chev','chev')+
+          '<span class="dot" style="--c:var('+c.c+')"></span>'+
+          '<span>'+esc(c.name)+'</span>'+
+          '<span class="cat-cnt">'+items.length+'</span>'+
+        '</button>'+
+        (activeFilter==='all'&&cid!=='none'?
+          '<div class="cat-ord">'+
+            '<button class="ib" data-cat-add="'+cid+'" title="Add task to '+esc(c.name)+'" aria-label="Add task to '+esc(c.name)+'">'+ic('plus')+'</button>'+
+            '<button class="ib" data-cat-mv="-1" data-cat="'+cid+'"'+(canMoveUp?'':' disabled style="opacity:.25"')+' title="Move section up" aria-label="Move '+esc(c.name)+' up">'+ic('up')+'</button>'+
+            '<button class="ib" data-cat-mv="1" data-cat="'+cid+'"'+(canMoveDn?'':' disabled style="opacity:.25"')+' title="Move section down" aria-label="Move '+esc(c.name)+' down">'+ic('dn')+'</button>'+
+          '</div>'
+        :'<button class="ib" data-cat-add="'+cid+'" title="Add task to '+esc(c.name)+'" aria-label="Add task to '+esc(c.name)+'">'+ic('plus')+'</button>')+
+      '</div>'+
+      (isOpen?'<div class="cat-body">'+(items.length?items.map(function(t){return taskRowHtml(t,{catContext:cid})}).join(''):'<div class="empty">No open tasks in '+esc(c.name)+'.</div>')+'</div>':'')+
+    '</section>';
+  });
+
+  var doneList=tasks.filter(function(t){return t.done&&matchesFilter(t)});
+  h+='<section class="blk" style="margin:12px 0 8px"><button class="tog" id="catDoneTog" aria-expanded="'+catDoneOpen+'">'+ic('chev')+'Done <span class="count">'+doneList.length+'</span></button>'+
+    (catDoneOpen?'<div class="later">'+(doneList.length?doneList.map(function(t){return taskRowHtml(t)}).join(''):'<div class="empty">Nothing done yet.</div>')+'</div>':'')+
+  '</section>';
+
+  $('#catStack').innerHTML=h;
+  renderComposer('#catComposer','c');
+}
+
 /* ---------------- View 3: Timeline (5 Stacked Category Timelines) ---------------- */
 var picker=document.createElement('div'),owner=null,choices=[],cursor=-1;
 picker.id='taskOptions';picker.hidden=true;picker.setAttribute('role','listbox');
