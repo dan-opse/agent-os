@@ -623,6 +623,7 @@ function nowCardHtml(t,totalDone,totalAll){
     '</div>'+
     '<div class="nacts">'+
       (t.workflowId?'<button class="wf-btn" data-wf="'+esc(t.workflowId)+'">'+ic('launch')+'Open workflow</button>':'')+
+      '<button class="soft" data-act="start">Start</button>'+
       '<button class="soft" data-act="defer">'+ic('skip')+'Defer</button>'+
       '<button class="soft" data-ask-id="'+t.id+'">'+ic('chat')+'Ask</button>'+
       '<button class="soft" data-edit-id="'+t.id+'">'+ic('edit')+'Edit</button>'+
@@ -646,6 +647,8 @@ function renderFocus(){
   h+='<section class="blk" id="sNow"><h2><span>Now</span><span class="saved">'+doneTotal+' of '+tasks.length+' done</span></h2>'+
     (nowId?nowCardHtml(byId(nowId),doneTotal,tasks.length):'<div class="nowcard"><div class="ntitle" style="cursor:default">Nothing in Now</div><div class="nmeta">Drag a task here or add one below.</div></div>')+
   '</section>';
+  h+='<section class="blk" id="sProgress"><h2><span>In Progress <span class="count">'+started.length+'</span></span></h2>'+
+    (started.length?started.map(id=>taskRowHtml(byId(id),{draggable:false})).join(''):'<div class="empty">Started tasks appear here.</div>')+'</section>';
   h+='<section class="blk" id="sNext"><h2><span>Next</span></h2>'+
     (nextIds.length?nextIds.map(function(id){return taskRowHtml(byId(id),{draggable:canDrag})}).join(''):'<div class="empty">Nothing queued next.</div>')+
   '</section>';
@@ -897,7 +900,7 @@ function initPickers(root){
   project.autocomplete='off';project.setAttribute('role','combobox');project.setAttribute('aria-autocomplete','list');
   project.onfocus=project.oninput=()=>showChoices(project);
   project.onclick=()=>{if(owner!==project)showChoices(project)};
-  const triggers=[select,...root.querySelectorAll('#etWf,#etSrc')].map(select=>{
+  const triggers=[select,...root.querySelectorAll('#etWf,#etSrc,#etStatus')].map(select=>{
   select.hidden=true;
   var trigger=document.createElement('button'),name=select.selectedOptions[0].text;
   trigger.type='button';trigger.className='type-menu '+select.className;
@@ -1179,6 +1182,7 @@ function openTaskModal(id){
       '</div>'+
       '<div class="fg"><label for="etMeta">Notes</label><textarea rows="3" id="etMeta" placeholder="Add notes, links or next steps…">'+esc(t.meta||'')+'</textarea></div>'+
       '<div class="fg-row">'+
+        '<div class="fg"><label>Status</label><select id="etStatus"><option value="queue">Queued</option><option value="started"'+(t.inProgress&&!t.done?' selected':'')+'>In Progress</option><option value="done"'+(t.done?' selected':'')+'>Done</option></select></div>'+
         '<div class="fg"><label>Workflow</label><select id="etWf">'+wfOpts+'</select></div>'+
       '</div>'+
       '<div class="fg-row">'+
@@ -1212,6 +1216,9 @@ function openTaskModal(id){
     t.tags=selTags.slice();
     t.sub=$('#etSub').value.trim()||undefined;
     t.kind=$('#etKind').value;
+    if($('#etStatus').value!=='queue')promoteNext(id)
+    t.done=$('#etStatus').value==='done';
+    t.inProgress=$('#etStatus').value==='started';
     t.start=$('#etStart').value||undefined;
     t.due=$('#etDue').value||undefined;
     t.meta=$('#etMeta').value.trim()||undefined;
@@ -1933,7 +1940,9 @@ document.addEventListener('click',function(e){
   if(act){
     var host2=act.closest('[data-id]');
     if(host2){
-      if(act.dataset.act==='pin')pinTask(host2.dataset.id);
+      if(act.dataset.act==='start'){
+        moveFocus(host2.dataset.id,'sProgress')
+      }else if(act.dataset.act==='pin')pinTask(host2.dataset.id);
       else if(act.dataset.act==='defer')deferTask(host2.dataset.id);
     }
     return;
