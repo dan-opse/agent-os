@@ -704,6 +704,79 @@ function renderCategories(){
 }
 
 /* ---------------- View 3: Timeline (5 Stacked Category Timelines) ---------------- */
+function renderTimeline(){
+  norm();
+  var today=sod(new Date()),T0=addDays(today,-3),SPAN=90,T1=addDays(T0,SPAN),t0Str=dkey(T0),t1Str=dkey(T1);
+  var pct=function(d){return Math.max(0,Math.min(100,(d-T0)/864e5/SPAN*100))};
+  var fmt=function(k){var d=parseK(k);return DOW[d.getDay()]+', '+MON[d.getMonth()].slice(0,3)+' '+d.getDate()};
+  var months='';
+  for(var i=0;i<SPAN;i++){
+    var d=addDays(T0,i);
+    if(d.getDate()===1||i===0){
+      months+='<span style="left:'+pct(d)+'%">'+MON[d.getMonth()].slice(0,3)+(d.getMonth()===0?' '+d.getFullYear():'')+'</span>';
+    }
+  }
+
+  var listCats=activeFilter==='all'?catOrder.slice():[activeFilter];
+  if(activeFilter==='all'&&tasks.some(function(t){return !t.done&&!t.tags.length}))listCats.push('none');
+  var h='<div class="tlh"><div></div><div class="tlt">'+months+'</div></div>';
+
+  listCats.forEach(function(cid){
+    var c=CATS[cid]||{name:'Uncategorized',c:'--mute'};
+    var isOpen=activeFilter!=='all'||!tlCollapsed[cid];
+    var items=tasks.filter(function(t){
+      if(t.done||(cid==='none'?t.tags.length:!t.tags.includes(cid)))return false;
+      var endK=t.due||t.start;
+      if(!endK)return false;
+      return endK<=t1Str&&(endK>=t0Str||isLate(t));
+    });
+    items.sort(function(a,b){return (a.due||a.start).localeCompare(b.due||b.start)});
+
+    h+='<button class="tlg" data-tl-tog="'+cid+'" aria-expanded="'+isOpen+'">'+
+      ic('chev','chev')+
+      '<span class="dot" style="--c:var('+c.c+')"></span>'+
+      '<span>'+esc(c.name)+'</span>'+
+      '<span class="cnt">'+items.length+'</span>'+
+    '</button>';
+
+    if(isOpen){
+      if(!items.length){
+        h+='<div class="empty" style="padding:4px 26px 10px">No dated items in window.</div>';
+      }else{
+        items.forEach(function(t){
+          var endK=t.due||t.start;
+          var endD=parseK(endK);
+          var n=Math.round((endD-today)/864e5);
+          var cd=n<0?Math.abs(n)+'d overdue':n===0?'Today':n===1?'Tomorrow':'In '+n+' days';
+          var late=isLate(t);
+          var barHtml='';
+          if(t.start&&t.due&&t.due>t.start){
+            var sD=parseK(t.start);
+            var l=pct(sD<T0?T0:sD),r=pct(endD);
+            barHtml='<span class="bar2" style="left:'+l+'%;width:'+Math.max(1.5,r-l)+'%"></span>';
+          }else{
+            var pos=pct(endD<T0?T0:endD);
+            barHtml='<span class="mk'+(late?' late':'')+'" style="left:'+pos+'%"></span>';
+          }
+          var others=(t.tags||[]).filter(function(x){return x!==cid&&CATS[x]});
+          h+='<div class="tlr" style="--c:var('+c.c+')" data-edit-id="'+t.id+'" data-task-id="'+t.id+'">'+
+            '<div class="lb">'+
+              '<div class="lb-top">'+kindIcon(t.kind)+'<b>'+esc(t.title)+'</b></div>'+
+              '<small'+(late?' class="late"':'')+'>'+fmt(endK)+' · '+cd+(others.length?' · also in '+others.map(function(x){return CATS[x].name}).join(', '):'')+'</small>'+
+            '</div>'+
+            '<div class="trk">'+barHtml+'</div>'+
+          '</div>';
+        });
+      }
+    }
+  });
+
+  $('#tli').innerHTML=h+'<div class="tlnow" style="left:calc(220px + (100% - 220px) * '+(pct(today)/100)+')"></div>';
+}
+
+/* ---------------- Inline Task Composer ---------------- */
+var compTags=activeFilter!=='all'?[activeFilter]:[];
+/* Shared project and type menus, outside the scrolling modal. */
 var picker=document.createElement('div'),owner=null,choices=[],cursor=-1;
 picker.id='taskOptions';picker.hidden=true;picker.setAttribute('role','listbox');
 document.body.appendChild(picker);
