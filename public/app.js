@@ -62,7 +62,7 @@ async function poll(){
     ai=status.ai;feed=status.feed
     $('#notice').hidden=true
     renderHero()
-
+    if(activeTab==='digest')renderDebrief()
   }catch{warn('Local server disconnected.')}
   finally{statusBusy=false}
 }
@@ -413,6 +413,92 @@ function updateBrief(){
   debrief={local:true,generatedAt:now.toISOString(),summary:[current&&feed.summary,order.length+' open, '+due.length+' due today and '+late.length+' overdue.'].filter(Boolean).join(' '),
     leverage:first?convert(first):{},todos:next.slice(0,4).map(convert),updates:feed?.updates||[],coverage:feed?.coverage||{}}
 }
+function renderDebrief(){
+  updateBrief()
+  var gen=fmtGenAt(debrief.generatedAt);
+  var cov=debrief.coverage||{};
+  var covKeys=Object.keys(cov);
+  var issues=[];
+  covKeys.forEach(function(k){
+    var v=String(cov[k]||'');
+    const reasons={missing_tool:'connector unavailable',sign_in:'sign-in required',permission:'access denied',timeout:'timed out',limited:'limited results'}
+    const code=debrief.local&&feed?.reasons?.[k]
+    if(v!=='ok')issues.push(k+': '+(Object.hasOwn(reasons,code)?reasons[code]:v));
+  });
+  var lev=debrief.leverage||{};
+  var levTask=lev.taskId?byId(lev.taskId):null;
+  var levDone=levTask?!!levTask.done:!!debriefDone.leverage;
+  var levWf=lev.workflowId||(levTask&&levTask.workflowId)||'';
+
+  var covHtml='';
+  if(covKeys.length){
+    covHtml='<div class="db-cov'+(issues.length?' warn':'')+'">'+
+      covKeys.map(function(k){
+        var ok=String(cov[k])==='ok';
+        return '<span class="cov-item" title="'+esc(k+': '+cov[k])+'"><span class="cov-dot'+(ok?'':' err')+'"></span>'+esc(k)+'</span>';
+      }).join('')+
+      (issues.length?'<span class="cov-msg">Excluded / issue: '+esc(issues.join(' · '))+'</span>':'')+
+    '</div>';
+  }
+
+  var date=new Date(debrief.generatedAt);
+  var valid=Number.isFinite(date.getTime());
+  if(!valid)date=new Date();
+  var day=date.toLocaleDateString('en-US',{weekday:'long'});
+  var stamp=pad(date.getDate())+' '+MON[date.getMonth()].slice(0,3).toUpperCase()+' '+date.getFullYear();
+  var time=valid?date.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'}):'Undated';
+  var events=tasks.filter(function(t){return t.kind==='event'&&t.due===dkey(date)});
+  function note(txt){return txt?'<p>'+esc(txt)+'</p>':''}
+  function launch(id){return id?'<button class="wf-btn" data-wf="'+esc(id)+'" aria-label="Open workflow" title="Open workflow">'+ic('launch')+'</button>':''}
+  function check(title,done,id){
+    return '<button '+(id?'id="levCb" ':'')+'class="cb" role="checkbox" aria-checked="'+done+'" aria-label="'+esc(title)+'">'+TICK+'</button>';
+  }
+  var todos=(debrief.todos||[]).map(function(it,i){
+    var t=byId(it.taskId),key=it.id||'db'+i,done=t?!!t.done:!!debriefDone[key];
+    return '<div class="brief-item'+(done?' done':'')+'" data-db-todo="'+esc(key)+'"'+(t?' data-task-id="'+esc(t.id)+'"':'')+'>'+
+      check(it.title,done)+'<div><strong>'+esc(it.title)+'</strong> '+srcChip(it.source)+' '+launch(it.workflowId||(t&&t.workflowId))+
+      note(it.description||it.why||(t&&t.meta))+'</div></div>';
+  }).join('');
+  var updates=(debrief.updates||[]).map(function(u,i){
+    var sender=u.sender||{},credit=srcChip(u.source);
+    if(sender.name){
+      var initials=String(sender.name).trim().split(/\s+/).slice(0,2).map(w=>w.charAt(0)).join('');
+      var photo=/^https:\/\/avatars\.slack-edge\.com\//i.test(sender.avatar||'')?'<img loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(sender.avatar)+'" >':'';
+      credit='<div class="byline"><span class="avatar">'+esc(initials)+photo+'</span>'+esc(sender.name)+credit+'</div>';
+    }
+    return '<div class="brief-item"><small>'+pad(i+1)+'</small><div><strong>'+esc(u.title||u.text)+'</strong> '+note(u.title?u.text:u.description)+credit+'</div></div>';
+  }).join('');
+  var agenda=events.map(function(t){
+    return '<button class="agenda" data-edit-id="'+esc(t.id)+'">'+ic('cal')+esc(t.title)+'<span>'+esc(t.meta||'')+'</span></button>';
+  }).join('');
+  if(debrief.local&&feed?.events&&dkey(new Date(feed.generatedAt))===dkey(date)){
+    const clock=value=>new Date(value).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/Toronto'})
+    const entries=feed.events.filter(e=>e?.title&&e.start&&!events.some(t=>slug(t.title)===slug(e.title)))
+    agenda=entries.map(e=>{
+      const time=e.start.length===10?'All day':clock(e.start)+' – '+clock(e.end)
+      const link=/^https:\/\//.test(e.url)?' href="'+esc(e.url)+'" target="_blank" rel="noopener noreferrer"':''
+      return '<a class="agenda"'+link+'>'+ic('cal')+esc(e.title)+'<span>'+esc(time)+'</span></a>'
+    }).join('')+agenda
+  }
+  function section(title,body,empty,cls){
+    return '<section class="brief-section '+(cls||'')+'"><h2>'+title+'</h2><div>'+(body||note(empty))+'</div></section>';
+  }
+  $('#debriefBox').innerHTML=
+    '<header class="brief-header"><h1>The '+day+' Brief</h1><span>'+stamp+' · '+time+'</span></header>'+
+    '<div class="caption">'+(debrief.sample?'<b>Sample · </b>':'')+esc(debrief.summary||((debrief.todos||[]).length+' priorities and '+events.length+' calendar events for '+day+'.'))+'</div>'+
+    (lev.title?'<section class="brief-section lead"><h2>Push your work forward</h2>'+
+      '<button class="burst" id="briefAsk">Let’s<br>do it →</button>'+
+      '<div class="brief-item'+(levDone?' done':'')+'">'+check(lev.title,levDone,true)+'<div><strong>'+esc(lev.title)+'</strong>'+
+      note(lev.why)+'<div class="brief-links">'+srcChip(lev.source)+(levTask&&!levDone?'<button class="soft" data-id="'+esc(levTask.id)+'" data-act="defer">'+ic('skip')+(debriefDone.deferred===levTask.id?'Deferred':'Defer')+'</button>':'')+(levWf?'<button class="wf-btn" data-wf="'+esc(levWf)+'">'+ic('launch')+'Open workflow</button>':'')+'</div></div></div></section>':'')+
+    section('Top to-dos',todos,'No to-dos in this brief.')+section('New updates',updates,feed?.error||'No connected updates yet.','news')+
+    section('Your day',agenda,'No events in Agent OS for this date.')+
+    covHtml+'<div class="db-head"><span class="db-time'+(gen.stale?' stale':'')+'">'+(debrief.local?(feed?.generatedAt?'Sources updated '+esc(fmtGenAt(feed.generatedAt).text):'From your local queue'):'Imported '+esc(gen.text))+'</span>'+
+    '<div class="db-acts"><button class="soft" id="dbLoadBtn">'+ic('upload')+'Load JSON</button>'+
+    (debrief.local?'':'<button class="soft" id="dbRefreshBtn">Use live digest</button>')+'</div></div>';
+  if(lev.title)$('#briefAsk').onclick=function(){focusAsk('Help me get started on '+lev.title,levTask&&levTask.id)};
+}
+
+
 function renderSchedules(){
   $('#schedBox').hidden=!schedules.length;
   var active=schedules.filter(function(s){return s.enabled!==false});
@@ -464,7 +550,7 @@ function setTab(v){
   $('#queueTools').hidden=['digest','projects','workflows'].includes(v);
   $('#v-workflows').hidden=v!=='workflows';
   $('#v-projects').hidden=v!=='projects';
-
+  if(v==='digest')renderDebrief()
   if(v==='projects')projectView=''
   dismissPicker()
   $('.wrap').classList.toggle('reading',v==='digest');
@@ -1655,7 +1741,7 @@ function renderActiveView(){
 function renderAll(){
   norm();
   renderHero();
-
+  renderDebrief();
   renderSchedules();
   renderFilters();
   renderActiveView();
