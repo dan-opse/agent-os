@@ -391,6 +391,7 @@ a.src:hover{border-color:color-mix(in srgb,var(--acc) 50%,var(--line));color:var
 .agenda span{margin-left:auto;color:var(--mute)}.agenda:hover{background:var(--hov)}
 .burst{position:absolute;left:2%;bottom:-20px;background:var(--paper);color:#161511;width:115px;aspect-ratio:1;font:italic 24px/1.1 var(--book);transform:rotate(-9deg);clip-path:polygon(50.0% 100.0%,61.1% 91.5%,75.0% 93.3%,80.4% 80.4%,93.3% 75.0%,91.5% 61.1%,100.0% 50.0%,91.5% 38.9%,93.3% 25.0%,80.4% 19.6%,75.0% 6.7%,61.1% 8.5%,50.0% 0.0%,38.9% 8.5%,25.0% 6.7%,19.6% 19.6%,6.7% 25.0%,8.5% 38.9%,0.0% 50.0%,8.5% 61.1%,6.7% 75.0%,19.6% 80.4%,25.0% 93.3%,38.9% 91.5%);transition:transform .18s ease-out}
 .burst:hover,.burst:focus-visible{transform:rotate(0) scale(1.06);text-decoration:underline}
+.debrief .db-cov{background:transparent;padding-inline:0}
 @media(max-width:900px){
  .wrap.reading{width:100%}
  .brief-section h2{font-size:23px;max-width:27cqw}
@@ -560,6 +561,11 @@ a.src:hover{border-color:color-mix(in srgb,var(--acc) 50%,var(--line));color:var
 #etMeta{resize:vertical;min-height:78px;line-height:1.5}
 .row .meta{overflow:hidden;text-overflow:ellipsis;max-width:40%}
 .nmeta{overflow-wrap:anywhere}
+.app-mark{display:inline-block;flex:none;width:17px;height:17px;vertical-align:middle}
+.debrief .src{font-size:13px;gap:6px;padding:4px 8px;white-space:normal;overflow-wrap:anywhere}
+.debrief .db-cov{border-top:1px solid var(--line);border-radius:0;margin-top:26px;padding:20px 0 8px;font-size:13px;gap:12px 18px}
+.debrief .cov-item{gap:6px;color:var(--ink)}
+.debrief .cov-msg{flex-basis:100%;font-size:13px}
 @media(max-width:580px){
  #modalBox:has(#etTitle) .fg-row{grid-template-columns:1fr}
  .comp-fields{grid-template-columns:repeat(2,minmax(0,1fr))}

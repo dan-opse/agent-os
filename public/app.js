@@ -357,12 +357,17 @@ function kindIcon(k){
   if(k==='goal')return '<span class="kind-ic goal" title="Goal">'+ic('target')+'</span>';
   return k&&k!=='task'?'<span class="sub-chip">'+esc(k)+'</span>':'';
 }
+function appMark(label){
+  const name=String(label).toLowerCase()
+  const key=/outlook|email|microsoft/.test(name)?'outlook':['slack','jira','notion','drive','calendar'].find(k=>name.includes(k))
+  return key?'<svg class="app-mark" aria-hidden="true"><use href="#app-'+key+'"/></svg>':''
+}
 function srcChip(src){
   if(!src||!src.type)return '';
   var m=SRC_META[src.type]||{label:src.type,c:'#787774'};
   var lbl=src.label||m.label;
   var url=safeUrl(src.url);
-  var inner='<span class="src-dot" style="--sc:'+m.c+'"></span>'+esc(lbl);
+  var inner=(appMark(src.type)||appMark(lbl)||ic('launch'))+esc(lbl);
   if(url)return '<a class="src" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+inner+'</a>';
   return '<span class="src">'+inner+'</span>';
 }
@@ -439,7 +444,7 @@ function renderDebrief(){
     covHtml='<div class="db-cov'+(issues.length?' warn':'')+'">'+
       covKeys.map(function(k){
         var ok=String(cov[k])==='ok';
-        return '<span class="cov-item" title="'+esc(k+': '+cov[k])+'"><span class="cov-dot'+(ok?'':' err')+'"></span>'+esc(k)+'</span>';
+        return '<span class="cov-item" title="'+esc(k+': '+cov[k])+'"><span class="cov-dot'+(ok?'':' err')+'"></span>'+appMark(k)+esc(k)+'</span>';
       }).join('')+
       (issues.length?'<span class="cov-msg">Excluded / issue: '+esc(issues.join(' · '))+'</span>':'')+
     '</div>';
