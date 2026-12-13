@@ -18,6 +18,16 @@ function config(){
   const env=existsSync(path)?parseEnv(readFileSync(path,'utf8')):{}
   return {key:env.OPENAI_API_KEY||process.env.OPENAI_API_KEY,model:env.OPENAI_MODEL||'gpt-5.4-mini'}
 }
+function feed(){
+  const file=join(dir,'feed.json')
+  if(!existsSync(file))return null
+  try{
+    if(statSync(file).size>1000000)throw Error()
+    const f=JSON.parse(readFileSync(file,'utf8'))
+    if(!Number.isFinite(Date.parse(f.generatedAt))||!Array.isArray(f.updates)||!f.updates.every(u=>u&&typeof u.text==='string'))throw Error()
+    return f
+  }catch{return {error:'Could not read the last connector update.'}}
+}
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})}
 async function ask(input){
   const {key,model}=config()
@@ -52,8 +62,8 @@ const server=createServer(async(req,res)=>{
         const body=readFileSync(join(root,'public',files[path]))
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});return res.end(body)
       }
-      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:installedApps(),ai:!!config().key,feed:null})
-      if(path==='/api/status')return send({rev:db.version(),ai:!!config().key,feed:null})
+      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:installedApps(),ai:!!config().key,feed:feed()})
+      if(path==='/api/status')return send({rev:db.version(),ai:!!config().key,feed:feed()})
       fail(404,'Not found')
     }
     if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')fail(403,'Use the local dashboard.')
