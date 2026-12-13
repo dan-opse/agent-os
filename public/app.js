@@ -17,6 +17,7 @@ const boot=await request('state').catch(error=>{
   throw error
 })
 let {state,rev,feed,ai}=boot
+let digestJob=boot.digest||{}
 let dirty=false,saving=false,failed=false
 const store={
   get:(k,d)=>state[k]??d,
@@ -61,7 +62,7 @@ async function poll(){
       warn('Another tab saved changes. Reload to continue.')
       return
     }
-    ai=status.ai;feed=status.feed
+    ai=status.ai;feed=status.feed;digestJob=status.digest||{}
     $('#notice').hidden=true
     renderHero()
     if(activeTab==='digest')renderDebrief()
@@ -487,7 +488,9 @@ function renderDebrief(){
     return '<section class="brief-section '+(cls||'')+'"><h2>'+title+'</h2><div>'+(body||note(empty))+'</div></section>';
   }
   $('#debriefBox').innerHTML=
-    '<header class="brief-header"><h1>The '+day+' Brief</h1><span>'+stamp+' · '+time+'</span></header>'+
+    '<header class="brief-header"><h1>The '+day+' Brief</h1><span>'+stamp+' · '+time+'</span>'+
+    '<button class="soft pri" id="runDigest" title="Check connected apps with Codex" '+(digestJob.running?'disabled':'')+'>'+ic('refresh')+(digestJob.running?'Running…':'Run Digest')+'</button></header>'+
+    '<div class="digest-status" role="status">'+(digestJob.running?'Checking connected apps with Codex · '+Math.max(0,Math.floor((Date.now()-(digestJob.startedAt||Date.now()))/1000))+'s elapsed. You can leave this tab.':esc(digestJob.message||''))+'</div>'+
     '<div class="caption">'+(debrief.sample?'<b>Sample · </b>':'')+esc(debrief.summary||((debrief.todos||[]).length+' priorities and '+events.length+' calendar events for '+day+'.'))+'</div>'+
     (lev.title?'<section class="brief-section lead"><h2>Push your work forward</h2>'+
       '<button class="burst" id="briefAsk">Let’s<br>do it →</button>'+
@@ -498,6 +501,15 @@ function renderDebrief(){
     covHtml+'<div class="db-head"><span class="db-time'+(gen.stale?' stale':'')+'">'+(debrief.local?(feed?.generatedAt?'Sources updated '+esc(fmtGenAt(feed.generatedAt).text):'From your local queue'):'Imported '+esc(gen.text))+'</span>'+
     '<div class="db-acts"><button class="soft" id="dbLoadBtn">'+ic('upload')+'Load JSON</button>'+
     (debrief.local?'':'<button class="soft" id="dbRefreshBtn">Use live digest</button>')+'</div></div>';
+  $('#runDigest').onclick=async function(){
+    if(digestJob.running)return
+    if(!debrief.local&&!confirm('Switch from the imported brief to the live digest and check connected apps?'))return
+    if(!debrief.local){debrief={local:true};debriefDone={};saveDebrief()}
+    digestJob={running:true};renderDebrief()
+    try{digestJob=await request('digest',{})}
+    catch{digestJob={message:'Could not start. Reload Agent OS and try again.'}}
+    if(activeTab==='digest')renderDebrief()
+  }
   if(lev.title)$('#briefAsk').onclick=function(){focusAsk('Help me get started on '+lev.title,levTask&&levTask.id)};
 }
 
@@ -1930,6 +1942,7 @@ collectProjects()
 if(!rev){saveTasks();saveWorkflows();saveSources();saveSchedules()}
 else if(Object.keys(state['aos2.projects']||{}).length!==Object.keys(projects).length)saveProjects()
 setInterval(poll,30000)
+setInterval(()=>{if(digestJob.running)poll()},5000)
 window.addEventListener('focus',poll)
 $('.shell').inert=false
 setTab(activeTab);

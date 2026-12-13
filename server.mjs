@@ -1,3 +1,4 @@
+import {digestRunner} from './digest-runner.mjs'
 import {launch,installedApps} from './mac.mjs'
 import { createServer } from 'node:http'
 import { readFileSync, existsSync, statSync } from 'node:fs'
@@ -11,6 +12,7 @@ process.umask(0o077)
 const root=fileURLToPath(new URL('.',import.meta.url))
 const dir=process.env.AGENTOS_DATA || join(root,'data')
 const db=database(dir)
+const digest=digestRunner(dir)
 const port=Number(process.env.AGENTOS_PORT||47821)
 const hosts=new Set(['localhost:'+port,'127.0.0.1:'+port])
 function config(){
@@ -62,8 +64,8 @@ const server=createServer(async(req,res)=>{
         const body=readFileSync(join(root,'public',files[path]))
         res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});return res.end(body)
       }
-      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:installedApps(),ai:!!config().key,feed:feed()})
-      if(path==='/api/status')return send({rev:db.version(),ai:!!config().key,feed:feed()})
+      if(path==='/api/state')return send({...db.read(),folders:await folders(),apps:installedApps(),ai:!!config().key,feed:feed(),digest:digest.status()})
+      if(path==='/api/status')return send({rev:db.version(),ai:!!config().key,feed:feed(),digest:digest.status()})
       fail(404,'Not found')
     }
     if(req.method!=='POST'||req.headers.origin!=='http://'+req.headers.host||req.headers['content-type']!=='application/json')fail(403,'Use the local dashboard.')
@@ -79,6 +81,7 @@ const server=createServer(async(req,res)=>{
       if(!workflow||JSON.stringify(workflow)!==JSON.stringify(payload.reviewed))fail(409,'Workflow changed. Reopen to review.')
       return send(await launch(workflow))
     }
+    if(path==='/api/digest')return send(digest.start())
     if(path==='/api/ask')return send(await ask(payload.input))
     if(path==='/api/search'){
       const p=db.read().state['aos2.projects']?.[payload.project]
