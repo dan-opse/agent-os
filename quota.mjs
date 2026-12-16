@@ -113,7 +113,7 @@ export async function configureStatusLine(directory,install){
   if(installed===install)return false
   if(install&&line.command.includes('quota.mjs'))throw Error('Existing quota integration detected. Refusing to stack filters.')
   line.command=install?prefix+line.command+suffix:line.command.slice(prefix.length,-suffix.length)
-  const backup=file+'.before-agentos-'+Date.now()
+  const backup=file+'.before-agentos-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)
   await writeFile(backup,original,{flag:'wx',mode:0o600})
   const tmp=file+'.agentos-'+process.pid
   await writeFile(tmp,JSON.stringify(settings,null,2)+'\n',{flag:'wx',mode:0o600})
