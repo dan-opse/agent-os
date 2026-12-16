@@ -8,6 +8,6 @@
 <key>CFBundleName</key><string>Agent OS</string>
 <key>CFBundleIconFile</key><string>Eclipse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>2</string><key>CFBundleShortVersionString</key><string>2026.12.16.2</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 </dict></plist>

@@ -113,9 +113,9 @@ final class Ultron: NSObject, WKScriptMessageHandler {
             if confirm("Forget your voice?","Your saved voiceprint and enrollment samples will be removed."){
                 voiceCheck("forget"){_,msg in self.emit("voiceStatus",msg)}
             }
-        case "enroll": if web?.window?.isKeyWindow==true && capture==nil {listen(enrolling:true)}
-        case "listen": if web?.window?.isKeyWindow==true && capture==nil {listen()}
-        case "stop": if let id=token {finish(id)}
+        case "enroll": start(enrolling:true)
+        case "listen": start(enrolling:false)
+        case "stop": if let id=token {finish(id)} else {emit("status","Ready")}
         default: break
         }
     }
@@ -150,32 +150,56 @@ final class Ultron: NSObject, WKScriptMessageHandler {
         token=nil;releaseMic();task?.cancel();task=nil;recognizer=nil
         web?.window?.title="Agent OS";emit("status","Ready")
     }
-    private func fail(_ message:String){cancelVoice();emit("error",message)}
+    private func fail(_ message:String){cancelVoice();emit("voiceError",message)}
+    // Every tap gets an answer. Questions need a finished enrollment before
+    // the microphone opens, so a missing voiceprint never looks like a mic fault.
+    private func start(enrolling:Bool){
+        guard web?.window?.isKeyWindow==true else{return emit("voiceError","Stage: window focus. Click the Agent OS window, then tap the mic again.")}
+        guard capture==nil else{return emit("voiceError","Stage: capture in progress. Finish or cancel the screen capture first.")}
+        guard token==nil else{return emit("status","Still processing the last request…")}
+        if enrolling {return listen(enrolling:true)}
+        emit("status","Checking voice setup…")
+        voiceCheck("status"){_,msg in
+            guard self.web?.window?.isKeyWindow==true else{return self.emit("voiceError","Stage: window focus. Click the Agent OS window, then tap the mic again.")}
+            if msg=="Voice enrolled. Ready." {self.listen()}
+            else {self.emit("voiceError","Stage: voice enrollment (\(msg)) Open Voice setup and record three samples, then tap the mic again.")}
+        }
+    }
     private func finish(_ id:UUID){
         guard token==id,engine != nil else{return}
         releaseMic();emit("status","Transcribing…")
-        DispatchQueue.main.asyncAfter(deadline:.now()+5){if self.token==id{self.fail("No final transcript. Please try again.")}}
+        DispatchQueue.main.asyncAfter(deadline:.now()+5){if self.token==id{self.fail("Stage: transcription. No final transcript arrived. Speak a full sentence and try again.")}}
     }
     private func listen(enrolling:Bool=false){
         speaker.stopSpeaking(at:.immediate)
         cancelVoice()
-        guard SFSpeechRecognizer.authorizationStatus() == .authorized else{
-            SFSpeechRecognizer.requestAuthorization{_ in DispatchQueue.main.async{self.emit("status","Check Speech Recognition permission, then tap the mic again.")}}
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: break
+        case .notDetermined:
+            emit("status","Waiting for Speech Recognition permission…")
+            SFSpeechRecognizer.requestAuthorization{s in DispatchQueue.main.async{self.emit("voiceError",s == .authorized ? "Speech Recognition allowed. Tap the mic again." : "Stage: Speech Recognition permission denied. Allow Agent OS in System Settings › Privacy & Security › Speech Recognition, then reopen the app.")}}
             return
+        default: return fail("Stage: Speech Recognition permission is off. Allow Agent OS in System Settings › Privacy & Security › Speech Recognition, then reopen the app.")
         }
-        guard AVCaptureDevice.authorizationStatus(for:.audio) == .authorized else{
-            AVCaptureDevice.requestAccess(for:.audio){_ in DispatchQueue.main.async{self.emit("status","Check microphone permission, then tap the mic again.")}}
+        switch AVCaptureDevice.authorizationStatus(for:.audio) {
+        case .authorized: break
+        case .notDetermined:
+            emit("status","Waiting for microphone permission…")
+            AVCaptureDevice.requestAccess(for:.audio){ok in DispatchQueue.main.async{self.emit("voiceError",ok ? "Microphone allowed. Tap the mic again." : "Stage: microphone permission denied. Allow Agent OS in System Settings › Privacy & Security › Microphone, then reopen the app.")}}
             return
+        default: return fail("Stage: microphone permission is off. Allow Agent OS in System Settings › Privacy & Security › Microphone, then reopen the app.")
         }
-        guard let r=SFSpeechRecognizer(locale:Locale(identifier:"en-US")),r.supportsOnDeviceRecognition,r.isAvailable else{return fail("On-device English speech recognition unavailable. Use the text field.")}
+        guard let r=SFSpeechRecognizer(locale:Locale(identifier:"en-US")) else{return fail("Stage: speech recognizer. US English recognition is not available on this Mac. Use the text field or Wispr Flow.")}
+        guard r.supportsOnDeviceRecognition else{return fail("Stage: on-device speech. Download US English in System Settings › Keyboard › Dictation, then try again.")}
+        guard r.isAvailable else{return fail("Stage: speech recognizer busy or unavailable. Wait a moment and tap the mic again.")}
         let id=UUID(),e=AVAudioEngine(),q=SFSpeechAudioBufferRecognitionRequest()
         let node=e.inputNode,f=node.outputFormat(forBus:0)
-        guard f.channelCount>0,f.sampleRate>0 else{return fail("No microphone available.")}
+        guard f.channelCount>0,f.sampleRate>0 else{return fail("Stage: microphone input. No input device found. Check Sound › Input in System Settings.")}
         token=id;engine=e;request=q;recognizer=r
         q.requiresOnDeviceRecognition=true;q.shouldReportPartialResults=false
         let clip=VoiceClip()
         node.installTap(onBus:0,bufferSize:1024,format:f){ buffer,_ in clip.append(buffer);q.append(buffer) }
-        do{try e.start()}catch{return fail("Could not start microphone.")}
+        do{try e.start()}catch{return fail("Stage: microphone start. Another app may be using it. Close it and tap the mic again.")}
         web?.window?.title="Agent OS · Microphone on";emit("status","Listening…")
         task=r.recognitionTask(with:q){result,error in
             DispatchQueue.main.async{
@@ -189,11 +213,16 @@ final class Ultron: NSObject, WKScriptMessageHandler {
                     voiceCheck(enrolling ? "enroll":"verify",clip:clip,rate:f.sampleRate){ok,msg in
                         guard self.token==active,!self.locked else{return}
                         self.cancelVoice()
-                        if enrolling {self.emit("voiceStatus",msg)}
-                        else if ok && self.web?.window?.isKeyWindow==true {self.route(transcript)}
-                        else {self.emit("error",msg)}
+                        if enrolling {self.emit("voiceStatus",msg);self.emit("status",msg)}
+                        else if ok {self.route(transcript)}
+                        else {self.emit("voiceError","Stage: voice match. \(msg) Heard: “\(transcript)”. Nothing was sent.")}
                     }
-                }else if error != nil {self.fail("On-device dictation failed. Check microphone and speech settings.")}
+                }else if let error {
+                    let code=(error as NSError).code
+                    self.fail(code==1110 ? "Stage: transcription. No speech was detected. Speak after Listening appears, then tap the mic to finish." :
+                        code==216 || code==209 ? "Stage: transcription was cancelled. Tap the mic again." :
+                        "Stage: transcription failed (code \(code)). Check Dictation language is US English, then try again.")
+                }
             }
         }
         DispatchQueue.main.asyncAfter(deadline:.now()+20){self.finish(id)}
@@ -201,9 +230,10 @@ final class Ultron: NSObject, WKScriptMessageHandler {
     private func route(_ text:String){
         let phrase=text.lowercased().split(whereSeparator:{!$0.isLetter}).joined(separator:" ")
         switch phrase {
-        case "ultron look at this window","ultron look at my screen": media(false)
-        case "ultron record this window","ultron record my screen": media(true)
-        case "ultron take a photo","ultron use the camera":camera()
+        case "ultron look at this window","ultron look at my screen","ultron record this window","ultron record my screen","ultron take a photo","ultron use the camera":
+            // Capture needs the dashboard in front at the moment of the request.
+            guard web?.window?.isKeyWindow==true else{return emit("voiceError","Stage: window focus. Capture requests need Agent OS in front. Heard: “\(text)”. Nothing was captured.")}
+            if phrase.hasSuffix("camera")||phrase.hasSuffix("photo") {camera()} else {media(phrase.hasPrefix("ultron record"))}
         default: emit("transcript",text)
         }
     }

@@ -93,23 +93,32 @@ function propose(t){
  }],['Cancel',home]])
 }
 function voice(){
- if(!listening)mode('voice')
  if(!native){input.focus();return show('Dictation','Use Wispr Flow in the input below, or open the updated Mac app for on-device voice control.',[back])}
- if(busy)return
- native.postMessage(listening?'stop':'listen')
- listening=!listening
- $('.ustatus').textContent=listening?'Listening · tap mic to finish':'Processing…'
+ if(listening){native.postMessage('stop');return}
+ T.clear();busy?.ctl?.abort()
+ mode('voice')
+ $('.ustatus').textContent='Starting microphone…'
+ native.postMessage('listen')
+ clearTimeout(micTimer)
+ // The native side always answers. Silence means a stale window or old app.
+ micTimer=setTimeout(()=>{if(!listening&&$('.ustatus').textContent==='Starting microphone…'){$('.ustatus').textContent='Ready';show('Voice · Microphone did not start','No reply from the Mac app. Click the Agent OS window and tap the mic again. If it keeps failing, quit older Agent OS windows and reopen the app.',[back],'turn')}},4000)
 }
 $$('.umic,#askMic').forEach(b=>{b.onclick=voice;b.title='Voice input'})
+function voiceFail(text){
+ // A failed voice request clears any pending question. Typed text is never reused.
+ T.clear();busy?.ctl?.abort();input.value=''
+ show('Voice · Not sent',text,[back,['Try again',voice,true],['Voice setup',openVoice]],'turn')
+}
 window.addEventListener('ultron-native',e=>{
  const {type,text}=e.detail
  if(type==='keySaved'){refresh();return}
  if(type==='vision'){listening=false;$('.ustatus').textContent='Ready';show('ChatGPT · One still',text,[back]);return}
  if(type==='voiceStatus'){$('#voiceInfo').textContent=text;return}
- if(type==='status'){listening=text.startsWith('Listening');$('.ustatus').textContent=text;return}
- listening=false;$('.ustatus').textContent='Ready'
- if(type==='transcript')ask(text)
- else show(type==='error'?'Request unavailable':'Ultron',text,[back])
+ if(type==='status'){clearTimeout(micTimer);listening=text.startsWith('Listening');$('.ustatus').textContent=text;return}
+ clearTimeout(micTimer);listening=false;$('.ustatus').textContent='Ready'
+ if(type==='transcript'){if(document.body.dataset.mode==='bar')mode('split');ask(text,'voice')}
+ else if(type==='voiceError')voiceFail(text)
+ else show(type==='error'?'Request unavailable':'Ultron',text,[back],'turn')
 })
 let hasNvidia=false
 const plans={codex:false,claude:false}
@@ -143,6 +152,7 @@ if(native){
 }else setup.querySelector('#voiceInfo').textContent='Open the Agent OS Mac app to enroll your voice. In a browser, type or dictate with Wispr Flow.'
 form.before(settings,setup)
 function openSettings(){settings.open=true;settings.scrollIntoView({block:'nearest'})}
+function openVoice(){setup.open=true;setup.scrollIntoView({block:'nearest'})}
 input.maxLength=4000
 // Changing providers never sends anything. A question still waiting for a
 // choice is redrawn with the new options, or cleared once it is two minutes old.
