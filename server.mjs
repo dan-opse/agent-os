@@ -1,3 +1,6 @@
+import {quotas} from './quota.mjs'
+import {createReply} from './providers.mjs'
+import {homedir} from 'node:os'
 import {digestRunner} from './digest-runner.mjs'
 import {launch,installedApps} from './mac.mjs'
 import { createServer } from 'node:http'
@@ -47,7 +50,16 @@ async function ask(input){
   if(!answer)fail(502,'No answer returned. Try a shorter question.')
   return {answer}
 }
-const files={'/markdown-it.js':'markdown-it.js','/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
+process.env.PATH+=':/opt/homebrew/bin:/usr/local/bin:'+join(homedir(),'.local/bin')
+const envPath=join(root,'.env')
+const providerEnv={}
+const reply=createReply({env:providerEnv})
+const inheritedKey=process.env.NVIDIA_API_KEY||''
+function reloadKey(){
+ providerEnv.NVIDIA_API_KEY=(existsSync(envPath)?parseEnv(readFileSync(envPath,'utf8')).NVIDIA_API_KEY:null)??inheritedKey
+}
+let pending=false
+const files={'/allowance.js':'allowance.js','/ultron.js':'ultron.js','/ultron.css':'ultron.css','/markdown-it.js':'markdown-it.js','/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
 const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.slack-edge.com; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
@@ -59,6 +71,7 @@ const server=createServer(async(req,res)=>{
     if(!hosts.has(req.headers.host)||req.headers['sec-fetch-site']==='cross-site'&&req.url!=='/')fail(403,'Local access only')
     const path=req.url
     if(req.method==='GET'){
+      if(path==='/?classic'){res.writeHead(200,{'Content-Type':'text/html'});return res.end(readFileSync(join(root,'public/index.html')))}
       if(Object.hasOwn(files,path)){
         const type=path==='/'?'text/html':path.endsWith('css')?'text/css':'text/javascript'
         const body=readFileSync(join(root,'public',files[path]))
@@ -74,6 +87,19 @@ const server=createServer(async(req,res)=>{
     for await(const part of req){body+=part;if(body.length>5000000)fail(413,'File too large')}
     let payload
     try{payload=JSON.parse(body)}catch{fail(400,'Invalid JSON')}
+    if(path==='/api/ultron/usage'||path==='/api/ultron')reloadKey()
+    if(path==='/api/ultron/usage')return send({...await quotas(),nvidia:!!providerEnv.NVIDIA_API_KEY})
+    if(path==='/api/ultron'){
+      if(pending)fail(429,'Another Ultron request is running.')
+      if(typeof payload?.input!=='string'||!payload.input.trim()||payload.input.length>4000)fail(400,'Enter a question under 4,000 characters.')
+      const abort=new AbortController()
+      res.once('close',()=>{if(!res.writableEnded)abort.abort()})
+      pending=true
+      try{
+        return send(await reply({input:payload.input,publicText:payload.publicText===true,signal:abort.signal,
+          planOnly:{codex:payload.planOnly?.codex===true,claude:payload.planOnly?.claude===true}}))
+      }finally{pending=false}
+    }
     if(path==='/api/state')return send(db.write(payload))
     if(path==='/api/launch'){
       const saved=db.read()
