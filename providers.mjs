@@ -56,15 +56,16 @@ async function nvidia(key,input,signal,send){
     const result=await send('https://integrate.api.nvidia.com/v1/chat/completions',{
       method:'POST',redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(12000)]),
       headers:{authorization:'Bearer '+key,'content-type':'application/json'},
-      body:JSON.stringify({model:'nvidia/nemotron-3.5-lightning-30b-a3b',messages:[{role:'system',content:instruction},{role:'user',content:input}],max_tokens:500,chat_template_kwargs:{enable_thinking:false}})
+      body:JSON.stringify({model:'nvidia/nemotron-3.5-lightning-30b-a3b',messages:[{role:'system',content:instruction},{role:'user',content:input}],max_tokens:700,chat_template_kwargs:{enable_thinking:false}})
     })
-    if([408,429,500,502,503,504].includes(result.status))return ''
-    if(!result.ok)throw failure('NVIDIA rejected the request. Check the key and endpoint.',502)
+    if([408,429,500,502,503,504].includes(result.status))throw Object.assign(failure('NVIDIA was busy (HTTP '+result.status+').'),{temporary:true})
+    if(result.status===401||result.status===403)throw failure('NVIDIA rejected the key (HTTP '+result.status+'). Use Set NVIDIA key to replace it.',502)
+    if(!result.ok)throw failure('NVIDIA returned HTTP '+result.status+'. Try again or use a plan.',502)
     const x=(await result.json()).choices?.[0]
     if(x?.finish_reason==='content_filter'||x?.message?.refusal)throw failure('NVIDIA declined the request.',422)
     return x?.message?.content?.trim()||''
   }catch(e){
-    if(!signal.aborted&&(e.name==='TimeoutError'||e.cause?.code==='ECONNREFUSED'||e.cause?.code==='ENOTFOUND'))return ''
+    if(!signal.aborted&&(e.name==='TimeoutError'||e.cause?.code==='ECONNREFUSED'||e.cause?.code==='ENOTFOUND'))throw Object.assign(failure('NVIDIA did not respond in time.'),{temporary:true})
     throw e
   }
 }
@@ -72,8 +73,12 @@ export function createReply({env=process.env,run=cli,send=fetch}={}){
   return async function reply({input,publicText=false,planOnly,signal=new AbortController().signal}){
     if(typeof input!=='string'||!input.trim()||input.length>4000)throw failure('Enter a question of up to 4,000 characters.',400)
     if(sensitive.test(input))throw failure('Remove credentials before sending.',400)
-    const plan=[]
-    if(publicText===true&&eligible(input)&&env.NVIDIA_API_KEY)plan.push(['NVIDIA',()=>nvidia(env.NVIDIA_API_KEY,input,signal,send)])
+    const plan=[],notes=[]
+    if(publicText===true){
+      if(!env.NVIDIA_API_KEY)notes.push('No NVIDIA key found.')
+      else if(!eligible(input))notes.push('Not sent to NVIDIA because it may be personal or is not a short general question.')
+      else plan.push(['NVIDIA',()=>nvidia(env.NVIDIA_API_KEY,input,signal,send)])
+    }
     if(planOnly ? planOnly.codex===true : env.ULTRON_CODEX_PLAN_ONLY==='1')plan.push(['ChatGPT',()=>subscription('codex',input,signal,run)])
     if(planOnly ? planOnly.claude===true : env.ULTRON_CLAUDE_PLAN_ONLY==='1')plan.push(['Claude',()=>subscription('claude',input,signal,run)])
     for(const [provider,request] of plan){
@@ -81,14 +86,16 @@ export function createReply({env=process.env,run=cli,send=fetch}={}){
         signal.throwIfAborted()
         const answer=await request()
         signal.throwIfAborted()
-        if(answer)return {answer,provider}
+        if(answer)return {answer,provider,notes}
+        notes.push(provider+' returned no text.')
       }catch(e){
         if(signal.aborted)throw failure('Request canceled.',499)
+        if(e.temporary){notes.push(e.message);continue}
         if(e.status)throw e
         throw failure('The provider could not answer. No action was taken.')
       }
     }
-    throw failure('No approved provider available. Check subscription settings.')
+    throw failure([...notes,publicText===true?'Enable ChatGPT or Claude in Provider access to answer it privately.':'Private questions need ChatGPT or Claude enabled in Provider access, or choose Public for a general question.'].join(' '))
   }
 }
 export const reply=createReply()
