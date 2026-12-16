@@ -1691,7 +1691,11 @@ async function submitAsk(){
     return;
   }
 
-  if(ai){reviewQuestion(q);return}
+  if(!new URLSearchParams(location.search).has('classic') && !attachedTaskId && !projectMatch(q) && !detectCategoryFromText(q) && !/due|week|late|overdue|deadline|sched|trigger|cron|debrief|leverage|update|coverage/i.test(ql)){
+    $('#askIn').value='';autoSizeAsk();closeAskPop()
+    document.dispatchEvent(new CustomEvent('ultron-question',{detail:q}));return
+  }
+  if(ai && new URLSearchParams(location.search).has('classic')){reviewQuestion(q);return}
   const localProject=projectMatch(q)
   if(projects[localProject]?.folder&&/code|file|function|implement|service|repo|bug|render|generat|how|where/i.test(q)){
     $('#askIn').value='';autoSizeAsk();showAskPop('Local search','Searching…')
@@ -1758,30 +1762,7 @@ $('#askIn').addEventListener('keydown',function(e){
   else if(e.key==='Escape'){e.preventDefault();this.blur();closeAskPop()}
 });
 
-var recog=null,isRec=false;
-$('#askMic').onclick=function(){
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){
-    toast('Browser speech unavailable — use Wispr Flow directly in the Ask field');
-    focusAsk();
-    return;
-  }
-  if(isRec&&recog){recog.stop();return}
-  recog=new SR();
-  recog.continuous=true;
-  recog.interimResults=true;
-  var base=$('#askIn').value;
-  recog.onstart=function(){isRec=true;$('#askMic').classList.add('rec');focusAsk()};
-  recog.onend=function(){isRec=false;$('#askMic').classList.remove('rec')};
-  recog.onerror=function(){isRec=false;$('#askMic').classList.remove('rec');toast('Mic blocked — Wispr Flow works directly without mic permission')};
-  recog.onresult=function(ev){
-    var txt='';
-    for(var i=0;i<ev.results.length;i++)txt+=ev.results[i][0].transcript;
-    $('#askIn').value=(base?(base+' '):'')+txt;
-    autoSizeAsk();
-  };
-  recog.start();
-};
+
 
 /* ---------------- Global Keyboard & Hover Tracking ---------------- */
 document.addEventListener('mouseover',function(e){
@@ -2076,3 +2057,14 @@ window.addEventListener('focus',poll)
 $('.shell').inert=false
 setTab(activeTab);
 renderAll();
+
+
+// Keep the original queue and its revision-checked writer as the only task store.
+if(!new URLSearchParams(location.search).has('classic')){
+ const {mount}=await import('./ultron.js')
+ mount({$, $$,ic, getTheme:()=>theme, task:id=>byId(id), queue:focusGroups,
+   snapshot:()=>JSON.stringify([rev,order,tasks,activeFilter]), canWrite:()=>!dirty&&!saving&&!failed,
+   visible:t=>matchesFilter(t), move:(id,lane)=>{setTab('focus');moveFocus(id,lane)},
+   saved:async()=>{while(dirty&&!failed||saving)await new Promise(r=>setTimeout(r,30));return !failed},
+   request,toast})
+}

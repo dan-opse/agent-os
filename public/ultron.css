@@ -1,0 +1,57 @@
+body{--uw:clamp(340px,32vw,460px);--sea:#177066}
+[data-theme=dark] body{--sea:#83ddcb}
+body[data-mode=voice]{--uw:49vw}body[data-mode=bar]{--uw:0px}
+#scroll1{margin-right:var(--uw);transition:margin .36s ease;padding-inline:2.6vw}
+#scroll1 .tabs{gap:clamp(12px,1.8vw,26px);overflow:auto;max-width:100%}
+#scroll1 .tabs button{font-size:13px}
+#ul{position:fixed;right:0;bottom:0;top:var(--ut,66px);width:var(--uw);border-left:1px solid var(--line);background:radial-gradient(ellipse 82% 42% at 50% 30%,#51d1c414,transparent),var(--surf);display:flex;flex-direction:column;padding:22px clamp(20px,2.2vw,40px);overflow:auto;transition:width .36s ease;z-index:12}
+#ul .uhead,#ul .ubtns,.umodes,.uinput,.ufoot,#ubar{display:flex;align-items:center;gap:8px}
+#ul .uhead{justify-content:space-between;font-size:17px;font-weight:600}
+#ul .uhead small,#ubar small{font-size:11px;font-weight:500;color:var(--mute);margin-left:5px}
+.umodes{padding:3px;background:var(--hov);border-radius:9px;gap:2px}
+.umodes button,#ul .ubtns button,#ubar button{padding:6px 10px;font-size:12px;color:var(--mute);border-radius:7px;font-weight:500}
+.umodes button.sel,#ul button:hover,#ubar button:hover{background:var(--panel);color:var(--ink);box-shadow:0 1px 4px #0001}
+#ul .ubtns{flex-wrap:wrap;margin:16px 0 24px}
+#ul .ubtns button{border:1px solid var(--line);color:var(--ink);padding:8px 12px}
+#ul .ubtns button.primary{background:var(--ink);color:var(--bg)}
+#orb{width:min(100%,32vh);height:min(100vw,32vh);margin:8px auto 0;display:block;flex:none}
+#ul .ustatus{text-align:center;color:var(--sea);font-size:12px;letter-spacing:.45px;margin:-6px 0 28px}
+#ul .ubody{max-width:500px;width:100%;margin:auto auto 0}
+#ul .uquery{font-size:13px;color:var(--mute);margin-bottom:10px}
+#ul .ureply{font-size:clamp(19px,1.5vw,24px);letter-spacing:-.55px;line-height:1.36;font-weight:500;text-wrap:pretty}
+#ul .uinput{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:8px 9px 8px 14px}
+#ul input{min-width:0;flex:1;background:none;border:0;color:var(--ink);outline:none;font:inherit}
+#ul .uinput:focus-within{border-color:var(--sea)}
+#ul .umic,#ubar .umic{background:var(--ink);color:var(--bg);border-radius:50%;width:35px;height:35px;display:grid;place-items:center}
+.ufoot{font-size:11px;justify-content:space-between;color:var(--mute);margin-top:13px}
+#ubar{display:none}
+[data-mode=bar] #ul{display:none}
+[data-mode=bar] #ubar{display:flex;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);width:min(800px,94vw);padding:10px 14px;border:1px solid var(--line);border-radius:17px;background:var(--panel);box-shadow:0 8px 30px #0002;z-index:14}
+[data-mode=bar] #scroll1{padding-bottom:110px}
+#ubar .expand{flex:1;text-align:left;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+[data-mode=voice] #orb{width:min(43vh,90%);height:43vh}
+[data-mode=voice] .ureply{font-size:clamp(22px,2vw,31px)!important}
+[data-mode=voice] #scroll1 .tabs{gap:14px}
+@media(max-width:1050px){#scroll1 .tabs{gap:13px}#scroll1 .tabs button{font-size:12px}.ctrl{min-width:0}#scroll1 .tabs{width:100%}}
+@media(max-width:850px){body:not([data-mode=bar]){--uw:100vw}#scroll1{margin-right:0}#ul{padding:18px 6vw}#ubar small{display:none}}
+@media(prefers-reduced-motion:reduce){#ul,#scroll1{transition:none}}
+#ul{background:radial-gradient(ellipse 82% 42% at 50% 30%,rgba(var(--orb),.09),transparent),var(--surf)}
+#ul .ustatus{margin-bottom:6px;color:var(--ink)}
+#ul .balance{font-size:12px;color:var(--mute);margin-bottom:20px}
+#ul details{font-size:12px;color:var(--mute);margin-bottom:12px}
+#ul details label,#ul details div{display:block;margin:8px 0}
+#ul summary{cursor:pointer} #ul input[type=checkbox]{appearance:auto}
+#ul .usend{font-size:20px;padding:4px 8px}
+#ul .ureply{white-space:pre-wrap;overflow-wrap:anywhere}
+#ul .ureply:has(+ .ubtns){max-height:35vh;overflow:auto}
+#ubar b{color:rgb(var(--orb))}
+#orb{animation:orbit 50s linear infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#orb{animation:none}}
+#ul .balance{margin-bottom:4px}
+#ul .usync{display:flex;gap:10px;align-items:center;justify-content:center;color:var(--mute);font-size:11px;margin-bottom:18px}
+#ul .usync button,#ul .voiceAction{border:1px solid var(--line);border-radius:7px;padding:4px 8px;color:var(--ink)}
+#ul details small{float:right;font-size:11px}
+#ul details summary{font-weight:500;color:var(--ink)}
+#ul details[open]{padding-bottom:8px;border-bottom:1px solid var(--line)}
+#ul #voiceInfo,#ul #nvidiaSetup{overflow-wrap:anywhere}
