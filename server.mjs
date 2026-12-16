@@ -1,5 +1,6 @@
 import {quotas} from './quota.mjs'
 import {createReply} from './providers.mjs'
+import {newest} from './newest.mjs'
 import {homedir} from 'node:os'
 import {digestRunner} from './digest-runner.mjs'
 import {launch,installedApps} from './mac.mjs'
@@ -58,8 +59,9 @@ const inheritedKey=process.env.NVIDIA_API_KEY||''
 function reloadKey(){
  providerEnv.NVIDIA_API_KEY=(existsSync(envPath)?parseEnv(readFileSync(envPath,'utf8')).NVIDIA_API_KEY:null)??inheritedKey
 }
-let pending=false
-const files={'/allowance.js':'allowance.js','/ultron.js':'ultron.js','/ultron.css':'ultron.css','/markdown-it.js':'markdown-it.js','/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
+// Newest question wins: a new request cancels the one still running.
+const serial=newest()
+const files={'/allowance.js':'allowance.js','/turns.js':'turns.js','/ultron.js':'ultron.js','/ultron.css':'ultron.css','/markdown-it.js':'markdown-it.js','/':'index.html','/style.css':'style.css','/flatpickr.js':'flatpickr.js','/app.js':'app.js'}
 const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.slack-edge.com; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'")
@@ -90,15 +92,15 @@ const server=createServer(async(req,res)=>{
     if(path==='/api/ultron/usage'||path==='/api/ultron')reloadKey()
     if(path==='/api/ultron/usage')return send({...await quotas(),nvidia:!!providerEnv.NVIDIA_API_KEY})
     if(path==='/api/ultron'){
-      if(pending)fail(429,'Another Ultron request is running.')
       if(typeof payload?.input!=='string'||!payload.input.trim()||payload.input.length>4000)fail(400,'Enter a question under 4,000 characters.')
+      const id=typeof payload.id==='string'&&/^[\w-]{1,64}$/.test(payload.id)?payload.id:null
       const abort=new AbortController()
       res.once('close',()=>{if(!res.writableEnded)abort.abort()})
-      pending=true
       try{
-        return send(await reply({input:payload.input,publicText:payload.publicText===true,signal:abort.signal,
+        const result=await serial(abort.signal,signal=>reply({input:payload.input,publicText:payload.publicText===true,signal,
           planOnly:{codex:payload.planOnly?.codex===true,claude:payload.planOnly?.claude===true}}))
-      }finally{pending=false}
+        return send({...result,id})
+      }catch(e){throw Object.assign(e,{id,status:e.status||(abort.signal.aborted?499:undefined)})}
     }
     if(path==='/api/state')return send(db.write(payload))
     if(path==='/api/launch'){
@@ -115,7 +117,7 @@ const server=createServer(async(req,res)=>{
       return send(await search(p.folder,payload.question.slice(0,2000)))
     }
     fail(404,'Not found')
-  }catch(e){send({error:e.status?e.message:'Local request failed. Check your connection and retry.'},e.status||500)}
+  }catch(e){if(!res.writableEnded)send({error:e.status?e.message:'Local request failed. Check your connection and retry.',...(e.id!==undefined&&{id:e.id})},e.status||500)}
 })
 server.on('error',e=>{console.error(e.code);process.exitCode=1})
 server.listen(port,'127.0.0.1',()=>console.log('Agent OS at http://localhost:'+port))

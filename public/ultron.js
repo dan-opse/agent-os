@@ -1,7 +1,9 @@
 import {allowance,describe} from './allowance.js'
+import {turns} from './turns.js'
 export function mount({$, $$, ic, getTheme, task, queue, snapshot, canWrite, visible, move, saved, request, toast}){
 const native=window.webkit?.messageHandlers?.ultron
-let balance=allowance(), busy=null, listening=false
+let balance=allowance(), busy=null, listening=false, view='queue', micTimer=null, publicMode=false
+const T=turns()
 const U=document.createElement('aside')
 U.id='ul'
 U.innerHTML='<div class="uhead"><div>Ultron <small><button title="Toggle the floating desktop orb" id="float">Float</button></small></div><div class="umodes"><button data-m="bar">Bar</button><button data-m="split">Split</button><button data-m="voice">Voice</button></div></div><canvas id="orb" width="920" height="920"></canvas><div class="ustatus">Ready</div><div class="ubody"><div class="uquery"></div><div class="ureply" aria-live="polite"></div><div class="ubtns"></div><form class="uinput"><input placeholder="Ask Ultron…" aria-label="Ask Ultron"><button type="button" class="umic" aria-label="Voice input" title="Voice input">'+ic('mic')+'</button></form><div class="ufoot"><span>On demand only</span><span><button id="prefs">Setup</button></span></div></div>'
@@ -23,11 +25,13 @@ function draw(){
  native?.postMessage({orb:c.canvas.toDataURL()})
 }
 $('#themeBtn').addEventListener('click',()=>setTimeout(draw,10))
-function show(q,a,buttons){
- $('.uquery').textContent=q;$('.ureply').textContent=a;$('#ubar .expand').textContent=a
+function show(q,a,buttons,kind='other'){
+ view=kind
+ $('.uquery').textContent=q;$('.ureply').textContent=a;$('#ubar .expand').textContent=kind==='turn'?q+' — '+a:a
  const list=$('.ubtns');list.replaceChildren()
  if(native && buttons.length && a) buttons=[...buttons,['Read aloud',()=>native.postMessage({speech:a.slice(0,2000)})]]
- for(const [name,action] of buttons){let el=document.createElement('button');el.textContent=name;el.onclick=action;if(name==='Confirm move')el.className='primary';list.append(el)}
+ for(const [name,action,primary] of buttons){let el=document.createElement('button');el.textContent=name;el.onclick=action;if(primary||name==='Confirm move')el.className='primary';list.append(el)}
+ if(kind==='turn')requestAnimationFrame(()=>list.scrollIntoView({block:'nearest'}))
 }
 const form=$('.uinput'),input=$('.uinput input')
 $('#float').hidden=!native
@@ -61,12 +65,13 @@ $('.balance').onclick=()=>openSettings()
 setInterval(refresh,60000)
 window.addEventListener('focus',refresh)
 function current(){return task(queue().sNow[0])}
-const back=['View queue',home]
+const back=['View queue',()=>{T.clear();view='queue';home()}]
 function home(){
- if(busy)return
+ if(busy||view==='turn')return
  const t=current()
+ view='queue'
  show('Focus queue',t&&visible(t)?'“'+t.title+'” is in Now. Want to get started?':'Nothing in Now for this view.',
- [...(t&&visible(t)?[['Start task',()=>propose(t)]]:[]),['What’s next?',next],['Voice',voice]])
+ [...(t&&visible(t)?[['Start task',()=>propose(t)]]:[]),['What’s next?',next],['Voice',voice]],'queue')
 }
 function next(){
  const n=queue().sNext.map(task).find(visible)
@@ -139,36 +144,82 @@ if(native){
 form.before(settings,setup)
 function openSettings(){settings.open=true;settings.scrollIntoView({block:'nearest'})}
 input.maxLength=4000
-settings.onchange=e=>{plans[e.target.name]=e.target.checked;updatePlans();if($('.uquery').textContent==='Review question')ask($('.ureply').textContent)}
+// Changing providers never sends anything. A question still waiting for a
+// choice is redrawn with the new options, or cleared once it is two minutes old.
+settings.onchange=e=>{
+ plans[e.target.name]=e.target.checked;updatePlans()
+ const t=T.current
+ if(t?.state!=='review')return
+ if(Date.now()-t.at>120000){T.clear();show('Earlier question cleared','“'+t.text+'” was not sent. Ask again when ready.',[back],'turn')}
+ else review(t)
+}
 $('#prefs').onclick=()=>{if(settings.open)settings.open=false;else openSettings()}
 form.insertAdjacentHTML('beforeend','<button type="submit" aria-label="Send question" class="usend">↑</button>')
-async function send(text,publicText){
- if(busy)return
- const ctl=new AbortController()
- busy=ctl
- show(publicText?'Public question':'Private question','Working…',[['Cancel',()=>ctl.abort()]])
+form.insertAdjacentHTML('afterbegin','<button type="button" class="uroute" aria-pressed="false" title="Private: only your enabled ChatGPT or Claude plans. Public: NVIDIA first for short general questions, then your plans.">Private</button>')
+const routeBtn=$('.uroute')
+routeBtn.onclick=()=>{publicMode=!publicMode;routeBtn.textContent=publicMode?'Public':'Private';routeBtn.setAttribute('aria-pressed',publicMode);input.focus()}
+const providerOrder=publicText=>[publicText&&hasNvidia?'NVIDIA':'',plans.codex?'ChatGPT':'',plans.claude?'Claude':''].filter(Boolean)
+const owned=(t,fn)=>()=>T.owns(t)&&t.state==='review'?fn():show('Question replaced','That question is no longer active. Ask again.',[back],'turn')
+function review(t,why){
+ const anyPlan=plans.codex||plans.claude
+ why??=t.source==='search'?'From the Agent OS search bar. Not sent yet.':anyPlan||hasNvidia?'Not sent yet.':'Not sent. No provider is enabled.'
+ show('You: '+t.text,why+' Choose how to answer it.',[
+  ...(anyPlan?[['Send privately · '+providerOrder(false).join(' → '),owned(t,()=>send(t,false)),true]]:[]),
+  ...(hasNvidia?[['Send publicly · NVIDIA first',owned(t,()=>send(t,true))]]:[]),
+  ...(anyPlan?[]:[['Enable a plan',openSettings]]),
+  ['Cancel',()=>{if(T.owns(t))T.clear();view='queue';home()}]],'turn')
+}
+function route(t){
+ const anyPlan=plans.codex||plans.claude
+ if(publicMode&&(hasNvidia||anyPlan))return send(t,true)
+ if(!publicMode&&anyPlan)return send(t,false)
+ review(t,publicMode?'Public is on, but no NVIDIA key or plan is available.':'Private questions need ChatGPT or Claude enabled.')
+}
+async function send(t,publicText){
+ if(!T.owns(t))return
+ busy?.ctl?.abort()
+ const ctl=new AbortController(),started=Date.now(),order=providerOrder(publicText)
+ t.state='sending';t.ctl=ctl;busy=t
+ const label=(publicText?'Public':'Private')+' · '+order.join(' → ')
+ const tick=()=>{if(T.owns(t)&&t.state==='sending')$('.ustatus').textContent='Asking '+label+' · '+Math.round((Date.now()-started)/1000)+'s'}
+ const timer=setInterval(tick,1000);tick()
+ show('You: '+t.text,'Working…',[['Cancel',()=>{if(T.owns(t)){ctl.abort();T.clear()}show('You: '+t.text,'Cancelled. Nothing else was sent.',[back],'turn')}]],'turn')
  try{
-  const r=await fetch('/api/ultron',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({input:text,publicText,planOnly:plans}),signal:ctl.signal})
-  const v=await r.json()
-  if(!r.ok)throw Error(v.error)
-  show(v.provider,v.answer,[back])
- }catch(e){show('Request stopped',ctl.signal.aborted?'Cancelled.':e.message,[back,['Providers',openSettings]])}
- finally{busy=null;refresh()}
+  const r=await fetch('/api/ultron',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:t.id,input:t.text,publicText,planOnly:{...plans}}),signal:ctl.signal})
+  const v=await r.json().catch(()=>({error:'The local server returned an unreadable reply. Check that Agent OS is running.'}))
+  if(!T.owns(t))return
+  if(!r.ok)throw Error(v.error||'Request failed (HTTP '+r.status+').')
+  if(!T.accept(t,v))return
+  t.state='done'
+  show('You: '+t.text+'  ·  '+v.provider+(publicText?' (public)':''),v.answer,[back],'turn')
+ }catch(e){
+  if(!T.owns(t)||ctl.signal.aborted)return
+  t.state='error'
+  show('You: '+t.text+'  ·  Not answered',e.message==='Failed to fetch'?'Could not reach the local Agent OS server. Check that it is running, then try again.':e.message,[back,['Try again',()=>{const n=T.start(t.text,t.source);send(n,publicText)},true],['Providers',openSettings]],'turn')
+ }finally{
+  clearInterval(timer)
+  if(busy===t){busy=null;$('.ustatus').textContent='Ready'}
+  refresh()
+ }
 }
-function ask(raw){
+function ask(raw,source='ultron'){
  const text=raw.trim()
- if(!text||busy)return
+ if(!text)return
  const q=text.toLowerCase().replace(/^([hH]ey )?ultron[, ]+/,'').replace(/[.?!]+$/,'')
- if(/^(what.s next|what is next|next)$/.test(q))return next()
- if(/^(what.s in now|what is in now|now|show (my )?queue|what am i working on)$/.test(q))return home()
- if(/^(start( my| the| this)?( current)? task|move (my |the )?current task to in progress)$/.test(q))return propose(current())
- if(/^move (the )?second task to in progress$/.test(q))return propose(['sNow','sProgress','sNext'].flatMap(k=>queue()[k]).map(task).filter(visible)[1])
- if(/\b(screen|camera|screenshot|record this|look at this window)\b/i.test(q))return show('No capture','Use an explicit spoken request in the Mac app. Typed text cannot authorize screen access.',[back])
- show('Review question',text,[[plans.codex||plans.claude?'Use subscription':'Enable a plan',()=>plans.codex||plans.claude?send(text,false):openSettings()],...(hasNvidia?[['Public · NVIDIA first',()=>send(text,true)]]:[]),['Cancel',home]])
+ const local=f=>{T.clear();busy?.ctl?.abort();view='queue';return f()}
+ if(/^(what.s next|what is next|next)$/.test(q))return local(next)
+ if(/^(what.s in now|what is in now|now|show (my )?queue|what am i working on)$/.test(q))return local(home)
+ if(/^(start( my| the| this)?( current)? task|move (my |the )?current task to in progress)$/.test(q))return local(()=>propose(current()))
+ if(/^move (the )?second task to in progress$/.test(q))return local(()=>propose(['sNow','sProgress','sNext'].flatMap(k=>queue()[k]).map(task).filter(visible)[1]))
+ if(/\b(screen|camera|screenshot|record this|look at this window)\b/i.test(q))return show('No capture','Use an explicit spoken request in the Mac app. Typed text cannot authorize screen access.',[back],'turn')
+ const t=T.start(text,source)
+ if(source==='search')return review(t)
+ route(t)
 }
-document.addEventListener('ultron-question',e=>{if(document.body.dataset.mode==='bar')mode('split');ask(e.detail)})
-form.onsubmit=e=>{e.preventDefault();if(!busy){ask(input.value);input.value=''}}
+document.addEventListener('ultron-question',e=>{if(document.body.dataset.mode==='bar')mode('split');settings.open=false;setup.open=false;ask(e.detail,'search')})
+form.onsubmit=e=>{e.preventDefault();const text=input.value;input.value='';settings.open=false;setup.open=false;ask(text,'ultron')}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.dataset.mode==='voice'){if(listening)native?.postMessage('cancel');listening=false;mode('split')}})
-document.addEventListener('click',e=>{if(e.target.closest('#scroll1 .cb,[data-act],.tabs button'))setTimeout(home,60)},true)
+// Dashboard clicks refresh the queue card only. They never clear a question or answer.
+document.addEventListener('click',e=>{if(view==='queue'&&e.target.closest('#scroll1 .cb,[data-act],.tabs button'))setTimeout(home,60)},true)
 mode(innerWidth<850?'bar':'split');draw();home();refresh()
 }

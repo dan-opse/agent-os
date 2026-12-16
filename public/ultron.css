@@ -55,8 +55,11 @@ body[data-mode=voice]{--uw:49vw}body[data-mode=bar]{--uw:0px}
 #ul details summary{font-weight:500;color:var(--ink)}
 #ul details[open]{padding-bottom:8px;border-bottom:1px solid var(--line)}
 #ul #voiceInfo,#ul #nvidiaSetup{overflow-wrap:anywhere}
+#ul .uroute{font-size:11px;font-weight:600;padding:5px 9px;border:1px solid var(--line);border-radius:8px;color:var(--mute);white-space:nowrap}
+#ul .uroute[aria-pressed=true]{color:var(--bg);background:var(--sea);border-color:var(--sea)}
+#ul .balance{white-space:pre-line;text-align:center;line-height:1.5}
+#ul .ubtns button.primary{background:var(--ink);color:var(--bg)}
 /* Split and Voice: no visible scrollbar between the dashboard and Ultron.
    Wheel, trackpad and keyboard scrolling still work. */
 body:is([data-mode=split],[data-mode=voice]) #scroll1{scrollbar-width:none;scrollbar-gutter:auto}
 body:is([data-mode=split],[data-mode=voice]) #scroll1::-webkit-scrollbar{display:none;width:0}
-#ul .balance{white-space:pre-line;text-align:center;line-height:1.5}
