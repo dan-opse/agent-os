@@ -1758,7 +1758,7 @@ async function submitAsk(){
 
 $('#askSend').onclick=submitAsk;
 $('#askIn').addEventListener('keydown',function(e){
-  if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();submitAsk()}
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitAsk()}
   else if(e.key==='Escape'){e.preventDefault();this.blur();closeAskPop()}
 });
 
