@@ -1,4 +1,4 @@
-import {allowance} from './allowance.js'
+import {allowance,describe} from './allowance.js'
 export function mount({$, $$, ic, getTheme, task, queue, snapshot, canWrite, visible, move, saved, request, toast}){
 const native=window.webkit?.messageHandlers?.ultron
 let balance=allowance(), busy=null, listening=false
@@ -43,12 +43,14 @@ async function refresh(){
  $('#uchecked').textContent='Checking local usage…' 
  try{
   const v=await request('ultron/usage',{}).catch(()=>({failed:true}))
-  $('#uchecked').textContent=v.failed?'Sync failed. Try again.':'Checked '+clock(Date.now())
-  for(const k of ['claude','codex'])$('#'+k+'Time').textContent=v[k+'At']?'Reading '+clock(v[k+'At']):'No fresh reading'
+  $('#uchecked').textContent=v.failed?'Sync failed. Try again.':'Checked '+clock(v.checkedAt||Date.now())
+  const p=v.providers||{},line=k=>describe(p[k])
+  for(const k of ['claude','codex'])$('#'+k+'Time').textContent=v.failed?'':line(k).text
   hasNvidia=v.nvidia===true;balance=allowance(v)
   $('#nvidiaSetup').textContent=v.failed?'Could not check NVIDIA. Sync again.':hasNvidia?'NVIDIA key found. Choose “Public · NVIDIA first” only for nonprivate questions.':'Use Set NVIDIA key in the Mac app or save NVIDIA_API_KEY in the Agent OS .env file. Then click Sync usage.'
   updatePlans()
-  $('.balance').textContent=balance.label+'  ·  '+balance.detail
+  $('.balance').textContent=v.failed?'Usage unavailable':(balance.mean===null?'Orb gray: needs two fresh readings':balance.label+' combined')+'\nClaude '+line('claude').text+'\nCodex '+line('codex').text
+  $('.balance').dataset.state=['claude','codex'].map(k=>line(k).state).join(' ')
   $('#ubar small').textContent=balance.mean===null?'Usage —':balance.label
   document.body.style.setProperty('--orb',balance.rgb)
   draw()

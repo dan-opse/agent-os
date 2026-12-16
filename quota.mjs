@@ -1,5 +1,6 @@
 // Rates are snapshots, not token counts. Never infer a reset or bill for a probe.
 import {open, readFile, readdir, stat, mkdir, rename, writeFile} from 'node:fs/promises'
+import {existsSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
@@ -21,6 +22,22 @@ export function latest(...samples){
   const best=valid.sort((a,b)=>stamp(b)-stamp(a))[0]
   return {value:remaining(best),at:best?stamp(best)*1000:null}
 }
+// Newest well-formed sample regardless of age. Fresh means under 15 minutes
+// old with both windows still open. A window that has reset since the sample
+// makes the current value unknown; never assume it is back to 100%.
+export function reading(sources,now=Date.now()/1000){
+  const ok=[]
+  for(const [source,s] of sources){
+    if(!Array.isArray(s)||s.length!==2||!s.every(p=>Array.isArray(p)&&p.slice(0,3).every(Number.isFinite)&&p[0]<=now+5&&p[1]>=0&&p[1]<=100))continue
+    ok.push({source,s,at:Math.min(s[0][0],s[1][0])})
+  }
+  const best=ok.sort((a,b)=>b.at-a.at)[0]
+  if(!best)return {value:null,last:null,at:null,state:'missing',source:null}
+  const last=100-Math.max(best.s[0][1],best.s[1][1])
+  const base={last,at:best.at*1000,source:best.source,resets:best.s.map(p=>p[2]*1000)}
+  if(best.s.some(p=>p[2]<=now))return {...base,value:null,state:'reset'}
+  return {...base,value:last,state:now-best.at>900?'stale':'fresh'}
+}
 export function orcaSample(data,provider){
   if(data?.version!==1)return null
   return ['session','weekly'].map(key=>{
@@ -37,35 +54,45 @@ export function codexSample(line){
     return [r.primary,r.secondary].map(w=>[Date.parse(timestamp)/1000,w?.used_percent,w?.resets_at])
   }catch{return null}
 }
-async function codex(){
+// Sessions live in YYYY/MM/DD folders named for their start date, so a long
+// session started days ago can still hold the newest reading. Look back over
+// the weekly window and pick files by modification time.
+async function codex(now=Date.now()){
   const root=join(process.env.CODEX_HOME||join(home,'.codex'),'sessions')
   const dirs=new Set()
-  for(const time of [Date.now(),Date.now()-900000]){
-    const d=new Date(time)
-    for(const stamp of [d,new Date(time-d.getTimezoneOffset()*60000)]){
-      dirs.add(join(root,...stamp.toISOString().slice(0,10).split('-')))
-    }
+  for(let day=0;day<=8;day++){
+    const d=new Date(now-day*86400000)
+    dirs.add(join(root,String(d.getFullYear()),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')))
+    dirs.add(join(root,...d.toISOString().slice(0,10).split('-')))
   }
   const paths=[]
   for(const dir of dirs){
     for(const name of await readdir(dir).catch(()=>[])){
       if(!/^rollout-.*\.jsonl$/.test(name))continue
       const path=join(dir,name),info=await stat(path).catch(()=>null)
-      if(info?.mtimeMs>Date.now()-900000)paths.push({path,...info})
+      if(info?.isFile()&&info.mtimeMs>now-8*86400000)paths.push({path,size:info.size,mtimeMs:info.mtimeMs})
     }
   }
   const samples=[]
   for(const {path,size} of paths.sort((a,b)=>b.mtimeMs-a.mtimeMs).slice(0,6)){
-    // Only examine the tail. Do not return, persist or log transcript content.
+    // Only examine rate metadata near the end. Never return, persist or log
+    // transcript content. Large tool output can push the last reading back,
+    // so widen the tail up to 8 MiB before giving up on a file.
     const fd=await open(path,'r').catch(()=>null)
     if(!fd)continue
     try{
-      const len=Math.min(size,262144)
-      const {buffer}=await fd.read(Buffer.alloc(len),0,len,size-len)
-      for(const line of buffer.toString().split('\n').reverse()){
-        const s=codexSample(line)
-        if(s){samples.push(s);break}
+      let found=null
+      for(let len=262144;!found;len*=4){
+        len=Math.min(size,len)
+        const {buffer}=await fd.read(Buffer.alloc(len),0,len,size-len)
+        const lines=buffer.toString().split('\n')
+        if(len<size)lines.shift()
+        for(const line of lines.reverse()){
+          if((found=codexSample(line)))break
+        }
+        if(len>=size||len>=8388608)break
       }
+      if(found)samples.push(found)
     }finally{await fd.close()}
   }
   return samples
@@ -75,8 +102,11 @@ export async function quotas(){
     json(join(home,'Library','Application Support','orca','orca-usage-readings.json')),
     json(cache),codex().catch(()=>[])
   ])
-  const a=latest(orcaSample(history,'claude'),claude),b=latest(orcaSample(history,'codex'),...logs)
-  return {claude:a.value,claudeAt:a.at,codex:b.value,codexAt:b.at}
+  const a=reading([['Orca',orcaSample(history,'claude')],['Claude Code status line',claude]])
+  const b=reading([['Orca',orcaSample(history,'codex')],...logs.map(s=>['Codex session log',s])])
+  // Top-level values are fresh only: the orb stays gray unless both are fresh.
+  const fresh=r=>r.state==='fresh'?r.value:null
+  return {claude:fresh(a),claudeAt:a.at,codex:fresh(b),codexAt:b.at,providers:{claude:a,codex:b},checkedAt:Date.now()}
 }
 // Optional Claude Code statusLine filter. Pipe into the existing command.
 // Pass through the original input even if the local cache is unavailable.
@@ -107,12 +137,19 @@ export async function configureStatusLine(directory,install){
   const line=settings.statusLine
   if(line?.type!=='command'||typeof line.command!=='string'||!line.command.trim())throw Error('Expected an existing Claude command status line.')
   const quote=s=>"'"+s.replaceAll("'","'\\''")+"'"
-  const prefix=quote(process.execPath)+' '+quote(fileURLToPath(import.meta.url))+' --claude | (\n'
+  // Prefer Homebrew's version-independent link so a Node upgrade does not
+  // silently break the status line and stop Claude readings.
+  const node=['/opt/homebrew/opt/node@24/bin/node','/opt/homebrew/bin/node'].find(p=>existsSync(p))||process.execPath
+  const prefix=quote(node)+' '+quote(fileURLToPath(import.meta.url))+' --claude | (\n'
   const suffix='\n)'
-  const installed=line.command.startsWith(prefix)&&line.command.endsWith(suffix)
-  if(installed===install)return false
-  if(install&&line.command.includes('quota.mjs'))throw Error('Existing quota integration detected. Refusing to stack filters.')
-  line.command=install?prefix+line.command+suffix:line.command.slice(prefix.length,-suffix.length)
+  // Recognize any earlier install of this filter, including one that points
+  // at an older Node path, so it can be migrated or removed cleanly.
+  const ours=line.command.match(/^'[^']*' '([^']*)' --claude \| \(\n/)
+  const existing=ours&&ours[1]===fileURLToPath(import.meta.url)&&line.command.endsWith(suffix)?ours[0]:null
+  if(install?existing===prefix:!existing)return false
+  if(!existing&&line.command.includes('quota.mjs'))throw Error('Existing quota integration detected. Refusing to stack filters.')
+  const inner=existing?line.command.slice(existing.length,-suffix.length):line.command
+  line.command=install?prefix+inner+suffix:inner
   const backup=file+'.before-agentos-'+Date.now()+'-'+Math.random().toString(36).slice(2,8)
   await writeFile(backup,original,{flag:'wx',mode:0o600})
   const tmp=file+'.agentos-'+process.pid

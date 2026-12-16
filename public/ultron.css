@@ -59,3 +59,4 @@ body[data-mode=voice]{--uw:49vw}body[data-mode=bar]{--uw:0px}
    Wheel, trackpad and keyboard scrolling still work. */
 body:is([data-mode=split],[data-mode=voice]) #scroll1{scrollbar-width:none;scrollbar-gutter:auto}
 body:is([data-mode=split],[data-mode=voice]) #scroll1::-webkit-scrollbar{display:none;width:0}
+#ul .balance{white-space:pre-line;text-align:center;line-height:1.5}

@@ -45,3 +45,53 @@ test('latest reports the older component timestamp of the newest fresh pair',asy
  assert.deepEqual(latest([w(80),w(80)],[w(5),w(10)]),{value:78,at:(now-10)*1000})
  assert.deepEqual(latest([w(901),w(10)]),{value:null,at:null})
 })
+test('reading keeps stale, reset and missing distinct and never invents a value',async()=>{
+ const {reading}=await import('../quota.mjs')
+ const now=1_000_000
+ const pair=(age,used,reset=now+500)=>[[now-age,used,reset],[now-age,10,now+9000]]
+ assert.deepEqual([reading([['A',pair(60,30)]],now).state,reading([['A',pair(60,30)]],now).value],['fresh',70])
+ const old=reading([['A',pair(3600,30)]],now)
+ assert.deepEqual([old.state,old.value],['stale',70])
+ const reset=reading([['A',pair(3600,30,now-10)]],now)
+ assert.deepEqual([reset.state,reset.value,reset.last],['reset',null,70])
+ assert.equal(reading([['A',null],['B',[[now,120,now+5]]]],now).state,'missing')
+ const best=reading([['Orca',pair(7200,50)],['Log',pair(30,80)]],now)
+ assert.deepEqual([best.source,best.value],['Log',20])
+})
+test('Codex readings come from long sessions started on earlier dates and deep in the file',async()=>{
+ const {mkdtemp,mkdir,writeFile,rm,utimes}=await import('node:fs/promises')
+ const {tmpdir}=await import('node:os')
+ const dir=await mkdtemp(tmpdir()+'/codex-')
+ const before=process.env.CODEX_HOME
+ try{
+  const d=new Date(Date.now()-3*86400000)
+  const day=dir+'/sessions/'+d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')
+  await mkdir(day,{recursive:true})
+  const now=Math.floor(Date.now()/1000)
+  const rate={timestamp:new Date().toISOString(),type:'event_msg',payload:{type:'token_count',rate_limits:{limit_id:'codex',primary:{used_percent:40,resets_at:now+3000},secondary:{used_percent:10,resets_at:now+90000}}}}
+  const filler=JSON.stringify({type:'response_item',payload:{text:'x'.repeat(1000)}})+'\n'
+  await writeFile(day+'/rollout-old.jsonl',JSON.stringify(rate)+'\n'+filler.repeat(600))
+  process.env.CODEX_HOME=dir
+  const {quotas}=await import('../quota.mjs?codex')
+  const q=await quotas()
+  assert.equal(q.providers.codex.source,'Codex session log')
+  assert.equal(q.providers.codex.value,60)
+ }finally{if(before===undefined)delete process.env.CODEX_HOME;else process.env.CODEX_HOME=before;await rm(dir,{recursive:true,force:true})}
+})
+test('status line filter migrates an older Node path instead of stacking',async()=>{
+ const {configureStatusLine}=await import('../quota.mjs')
+ const {mkdtemp,writeFile,readFile,rm}=await import('node:fs/promises')
+ const {tmpdir}=await import('node:os')
+ const {fileURLToPath}=await import('node:url')
+ const dir=await mkdtemp(tmpdir()+'/quota-')
+ const script=fileURLToPath(new URL('../quota.mjs',import.meta.url))
+ try{
+  await writeFile(dir+'/settings.json',JSON.stringify({statusLine:{type:'command',command:"'/old/node' '"+script+"' --claude | (\ncat\n)"}}))
+  assert.equal(await configureStatusLine(dir,true),true)
+  const cmd=JSON.parse(await readFile(dir+'/settings.json')).statusLine.command
+  assert(!cmd.includes('/old/node'));assert.equal(cmd.split('quota.mjs').length,2);assert(cmd.endsWith('\ncat\n)'))
+  assert.equal(await configureStatusLine(dir,true),false)
+  await configureStatusLine(dir,false)
+  assert.equal(JSON.parse(await readFile(dir+'/settings.json')).statusLine.command,'cat')
+ }finally{await rm(dir,{recursive:true,force:true})}
+})
