@@ -1,0 +1,11 @@
+# Ultron on Agent OS
+
+Open Agent OS and choose Split, Voice or Bar. Float toggles a draggable Mac orb. Click the orb to return. A gray orb means one or both current readings are missing. Click the percentages to refresh. Each provider contributes the lower remaining percentage of its five-hour and weekly limits. Average these two values equally. Readings expire after 15 minutes or at reset. NVIDIA never contributes. Orca samples, recent Codex rate-limit metadata and Claude status-line rates are local inputs.
+
+Use the mic for on-device English speech in the Mac app. Tap again to finish. Try “What’s next?” or “Start my current task.” Review changes before confirming. Use Read aloud for optional speech. The desktop app supports “Ultron look at this window”, “Ultron record this window” and “Ultron take a photo” after native confirmation. Before using voice, open Voice setup and record three different full sentences. Your voiceprint stays local. For each confirmed still, choose Discard or Analyze with ChatGPT. Check the preview for secrets first. Movies stay local in Movies. No always-on capture.
+
+Choose Provider access and check only subscriptions whose paid overages are disabled. Selections reset on reload. Private requests use the enabled signed-in CLI clients, Codex first. Provider checks cannot verify billing switches. Public mode requires NVIDIA_API_KEY in the server environment or in a private .env beside server.mjs, or use Set NVIDIA key in Provider access and click Sync usage. Keep API keys out of source control. Send only non-sensitive public questions. The app never attaches dashboard data to Ultron model calls. Existing Agent OS digest is separate. No automatic CLI replay after a failed subscription command.
+
+From the checkout, node quota.mjs --install-claude adds a pass-through filter to an existing Claude Code status line. It backs up settings and only caches quota timestamps, percentages and resets. Restart Claude Code and use it normally to populate readings. To reverse, run node quota.mjs --remove-claude with the same Node executable before moving the checkout. The browser fallback at http://localhost:47821/?classic loads the original dashboard without the Ultron panel.
+
+Run npm test for offline tests and zsh desktop/build.sh for the local macOS build.
