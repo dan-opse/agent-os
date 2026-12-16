@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>NSMicrophoneUsageDescription</key><string>Ultron uses the microphone only for a spoken request you initiate.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Transcribe your spoken request on this Mac.</string>
+<key>NSCameraUsageDescription</key><string>Take one local image after a spoken request and confirmation.</string>
 <key>CFBundleExecutable</key><string>AgentOS</string>
 <key>CFBundleIdentifier</key><string>com.local.agentos.desktop</string>
 <key>CFBundleName</key><string>Agent OS</string>

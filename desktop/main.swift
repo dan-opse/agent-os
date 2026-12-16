@@ -5,6 +5,7 @@ let home = URL(string:"http://localhost:47821/")!
 class Dashboard: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1150,height:780),styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
     let web = WKWebView()
+    lazy var ultron = Ultron(web)
     func applicationDidFinishLaunching(_ notification: Notification) {
         let bar = NSMenu()
         func menu(_ name:String, _ commands:[(String,String,String)]) {
@@ -23,13 +24,16 @@ class Dashboard: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDele
         window.contentView=web
         window.center()
         window.setFrameAutosaveName("Dashboard")
+        web.configuration.userContentController.add(ultron, name:"ultron")
         web.navigationDelegate=self
         web.uiDelegate=self
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps:true)
         refresh(nil)
     }
-    @objc func refresh(_ sender:Any?) { web.load(URLRequest(url:home)) }
+    func applicationDidResignActive(_ notification: Notification) { ultron.cancelVoice() }
+    func applicationWillTerminate(_ notification: Notification) { ultron.shutdown() }
+    @objc func refresh(_ sender:Any?) { ultron.shutdown(); web.load(URLRequest(url:home)) }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ w:WKWebView, decidePolicyFor a:WKNavigationAction, decisionHandler:@escaping(WKNavigationActionPolicy)->Void) {
         guard let url=a.request.url else {decisionHandler(.cancel);return}
